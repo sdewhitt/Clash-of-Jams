@@ -29,7 +29,7 @@ import { EloLeaderboard } from '@/pages/EloLeaderboard'
 import { RatingHistory } from '@/pages/RatingHistory'
 import OnlineStatusManager from '@/context/StatusManager'
 import { PublicProfile } from '@/pages/user-profiles/PublicProfile'
-import { FriendMatchWaiting } from '@/pages/FriendMatchWaiting'
+import { InvitationMatchWaiting } from '@/pages/InvitationMatchWaiting'
 import { UserCommunity } from '@/pages/Community'
 import { Notifications } from '@/pages/Notifications'
 
@@ -51,7 +51,8 @@ const PROTECTED_ROUTES = [
   { path: '/scenario_search', element: <ScenarioSearch /> },
   { path: '/scenario_difficulty', element: <ScenarioDifficulty /> },
   { path: '/multiplayer_connect', element: <MultiplayerConnect /> },
-  { path: '/multiplayer/friend-invitations/:invitationId', element: <FriendMatchWaiting /> },
+  { path: '/multiplayer/friend-invitations/:invitationId', element: <InvitationMatchWaiting /> },
+  { path: "/multiplayer/friend-challenges/new/:friendUid", element: <InvitationMatchWaiting /> },
   { path: '/multiplayer/:matchId', element: <MultiplayerSession /> },
   { path: '/spectate/:matchId', element: <SpectatorMatch /> },
   { path: '/audio_lab', element: <AudioLab /> },

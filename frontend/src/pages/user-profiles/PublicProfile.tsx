@@ -11,7 +11,6 @@ import FriendRequestButton from "@/components/FriendshipButton";
 import { useOnlineStatus } from "@/lib/onlineStatus/useOnlineStatus";
 import { useFriendship } from "@/lib/friendship/useFriendship";
 import { useFriendshipStatus } from "@/lib/friendship/friendRequests";
-import { ChallengeFriendDialog } from "@/components/ChallengeFriendDialog";
 import { NotificationButton } from "@/components/NotificationButton";
 import { LiveElo } from "@/components/LiveElo";
 import { FeaturedProfileScores } from "@/components/FeaturedProfileScores";
@@ -19,7 +18,6 @@ import { PROFILE_ACCENTS } from "@/lib/profile/profileAppearance";
 import { getPublicFriendProfiles } from "@/lib/profile/userProfileSearch";
 import UserSearchResult from "@/components/UserSearchResult";
 import { PublicRecentActivity } from "@/components/PublicRecentPlayHistory";
-
 
 export function PublicProfile() {
     const { user, profile, loading } = useAuth();
@@ -43,8 +41,6 @@ export function PublicProfile() {
     const { ratings: eloRatings } = useSkillRatings(uid);
     const { isOnline, dnd } = useOnlineStatus(isFriend ? uid : undefined);
     const canChallenge = isFriend && !isOwnProfile && isOnline && !dnd;
-
-    const [challengeOpen, setChallengeOpen] = useState(false);
 
     const navigate = useNavigate();
 
@@ -414,7 +410,11 @@ export function PublicProfile() {
                         <button
                             type="button"
                             disabled={!canChallenge}
-                            onClick={() => setChallengeOpen(true)}
+                            onClick={() => {
+                                if (!uid || !canChallenge) return;
+                            
+                                navigate(`/multiplayer/friend-challenges/new/${encodeURIComponent(uid)}`);
+                            }}
                             className="
                                 mt-8
                                 w-full
@@ -436,13 +436,6 @@ export function PublicProfile() {
                                     : "Player is Offline"
                             }
                         </button>
-                        {challengeOpen && uid && (
-                            <ChallengeFriendDialog
-                                mode="challenge"
-                                friendUid={uid}
-                                onClose={() => setChallengeOpen(false)}
-                            />
-                        )}
                     </div>
                 )}
 
