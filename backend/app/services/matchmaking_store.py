@@ -495,7 +495,7 @@ class FirestoreMatchmakingStore:
 
         commit(self.db.transaction())
 
-    def create_friend_invitation( self, from_uid: str, to_uid: str, scenario_id: str, scenario_version_id: str, ) -> str:
+    def create_friend_invitation( self, from_uid: str, to_uid: str, scenario_id: str, scenario_version_id: str, wants_rated: bool, ) -> str:
         """Create a pending invitation between two friends."""
 
         if from_uid == to_uid:
@@ -686,6 +686,7 @@ class FirestoreMatchmakingStore:
                     "toUid": to_uid,
                     "fromScenarioId": scenario["id"],
                     "fromScenarioVersionId": scenario["version_id"],
+                    "fromWantsRated": wants_rated,
                     "toScenarioId": None,
                     "toScenarioVersionId": None,
                     "state": "pending",
@@ -722,7 +723,7 @@ class FirestoreMatchmakingStore:
         return commit(self.db.transaction())
     
 
-    def accept_friend_invitation( self, invitation_id: str, accepting_uid: str, scenario_id: str, scenario_version_id: str, ) -> str:
+    def accept_friend_invitation( self, invitation_id: str, accepting_uid: str, scenario_id: str, scenario_version_id: str, wants_rated: bool ) -> str:
         """Accept a friend invitation and atomically create a multiplayer lobby."""
 
         if not invitation_id or "/" in invitation_id:
@@ -1014,6 +1015,7 @@ class FirestoreMatchmakingStore:
             # ---------------------------------------------------------
 
             selected_scenario = choice([scenario_a, scenario_b])
+            is_rated = invitation_data.get("fromWantsRated") is True and wants_rated
 
             meta = {
                 "instrument": selected_scenario["instrument"],
@@ -1021,6 +1023,7 @@ class FirestoreMatchmakingStore:
                 "scenarioDifficulty": selected_scenario["difficulty"],
                 "difficultySource": selected_scenario["difficulty_source"],
                 "matchOrigin": "friend",
+                "isRated": is_rated,
                 "friendInvitationId": invitation_id,
                 "players": [
                     {
@@ -1049,6 +1052,7 @@ class FirestoreMatchmakingStore:
                     "startedAt": None,
                     "endedAt": None,
                     "matchOrigin": "friend",
+                    "isRated": is_rated,
                     "friendshipId": friendship_id,
                     "friendInvitationId": invitation_id,
                     "matchmaking": meta,

@@ -66,6 +66,7 @@ class CreateFriendMatchRequest(ApiModel):
         max_length=128,
         pattern=r"^[^/]+$",
     )
+    wants_rated: bool = False
 
 
 class AcceptFriendMatchRequest(ApiModel):
@@ -87,6 +88,7 @@ class AcceptFriendMatchRequest(ApiModel):
         max_length=128,
         pattern=r"^[^/]+$",
     )
+    wants_rated: bool = False
 
 class FriendMatchInvitationResponse(ApiModel):
     invitation_id: str = Field(alias="invitationId")

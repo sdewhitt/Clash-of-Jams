@@ -650,6 +650,8 @@ export interface MatchInvitation {
   toScenarioId: string | null
   toScenarioVersionId: string | null
 
+  fromWantsRated?: boolean
+
   state: InvitationState
 
   createdAt: Timestamp
@@ -661,12 +663,14 @@ export interface CreateFriendMatchRequest {
   toUid: string
   scenarioId: string
   scenarioVersionId: string
+  wantsRated?: boolean
 }
 
 export interface AcceptFriendMatchRequest {
   invitationId: string
   scenarioId: string
   scenarioVersionId: string
+  wantsRated?: boolean
 }
 
 export interface FriendMatchInvitationResponse {
@@ -770,6 +774,9 @@ export interface SessionSnapshot {
   finalizing: boolean
   completionReason: string | null
   ratingEvents: (Omit<RatingEvent, 'appliedAt'> & { appliedAt: string })[]
+  isRated?: boolean
+  winnerUid?: string | null
+  forfeitingUid?: string | null
 }
 
 export interface SessionEvent {

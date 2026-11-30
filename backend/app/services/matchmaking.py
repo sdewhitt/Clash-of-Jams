@@ -169,6 +169,7 @@ class MatchmakingService:
         to_uid: str,
         scenario_id: str,
         scenario_version_id: str,
+        wants_rated: bool = False,
     ) -> str:
         """Challenge an existing friend to a match."""
         return self.store.create_friend_invitation(
@@ -176,6 +177,7 @@ class MatchmakingService:
             to_uid=to_uid,
             scenario_id=scenario_id,
             scenario_version_id=scenario_version_id,
+            wants_rated=wants_rated,
         )
 
     def accept_friend_invitation(
@@ -184,6 +186,7 @@ class MatchmakingService:
         invitation_id: str,
         scenario_id: str,
         scenario_version_id: str,
+        wants_rated: bool = False,
     ) -> str | None:
         """Accept a friend challenge and create the shared lobby."""
         return self.store.accept_friend_invitation(
@@ -191,6 +194,7 @@ class MatchmakingService:
             accepting_uid=accepting_uid,
             scenario_id=scenario_id,
             scenario_version_id=scenario_version_id,
+            wants_rated=wants_rated,
         )
     
     def decline_friend_invitation(

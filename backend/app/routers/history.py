@@ -126,6 +126,52 @@ def get_play_history(
         next_before=entries[-1].played_at if has_more else None,
     )
 
+@router.get("/matches")
+def get_recent_matches(
+    user: CurrentUserDep,
+    instrument: Instrument | None = None,
+    limit: Annotated[int, Query(ge=1, le=50)] = 20,
+):
+    matches = (
+        db.collection("matches")
+        .where(filter=FieldFilter("participantUids", "array_contains", user.uid))
+        .where(filter=FieldFilter("state", "==", "complete"))
+    )
+
+    if instrument is not None:
+        matches = matches.where(
+            filter=FieldFilter("matchmaking.instrument", "==", instrument.value)
+        )
+
+    matches = matches.order_by("endedAt", direction=firestore.Query.DESCENDING).limit(limit)
+
+    entries = []
+    for match in matches.stream():
+        data = match.to_dict()
+        participants = {
+            participant.id: participant.to_dict()
+            for participant in match.reference.collection("participants").stream()
+        }
+        own = participants.get(user.uid)
+        opponent_uid = next(
+            (uid for uid in data["participantUids"] if uid != user.uid),
+            None,
+        )
+        opponent = participants.get(opponent_uid) if opponent_uid else None
+        if own is None or opponent is None:
+            continue
+
+        entries.append({
+            "matchId": match.id,
+            "scenarioTitle": data["matchmaking"]["scenarioTitle"],
+            "endedAt": data["endedAt"],
+            "isRated": data.get("isRated", True),
+            "outcome": own.get("outcome"),
+            "score": own.get("finalScore"),
+            "opponentScore": opponent.get("finalScore"),
+        })
+
+    return entries
 
 @router.get("/scenarios/{scenario_id}", response_model=ScenarioScoreHistory)
 def get_scenario_score_history(

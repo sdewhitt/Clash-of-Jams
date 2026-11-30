@@ -37,6 +37,7 @@ export function InvitationMatchWaiting() {
     const senderUid = invitation?.fromUid;
     const senderScenarioId = invitation?.fromScenarioId;
     const isPendingRecipient = invitation?.state === "pending" && user?.uid === invitation.toUid;
+    const senderRequestedElo = invitation?.fromWantsRated === true;
 
     const [selection, setSelection] = useState<ScenarioSelection | null>(null);
 
@@ -154,6 +155,7 @@ export function InvitationMatchWaiting() {
                 toUid: friendUid,
                 scenarioId: selection.scenarioId,
                 scenarioVersionId: selection.scenarioVersionId,
+                wantsRated: isChecked,
             });
     
             setSelection(null);
@@ -179,6 +181,7 @@ export function InvitationMatchWaiting() {
             await acceptFriendMatchInvitation({
                 invitationId,
                 ...selection,
+                wantsRated: senderRequestedElo && isChecked,
             });
         } catch (error) {
             setAcceptError(
@@ -320,7 +323,8 @@ export function InvitationMatchWaiting() {
                             <label className="mx-4 py-2 text-lg">
                                 <input
                                     type="checkbox"
-                                    checked={isChecked}
+                                    checked={senderRequestedElo && isChecked}
+                                    disabled={!senderRequestedElo || accepting || declining}
                                     onChange={handleChange}
                                     className="px-2 mx-2"
                                 />

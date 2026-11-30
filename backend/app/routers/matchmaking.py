@@ -78,6 +78,7 @@ def create_friend_invitation(
         payload.to_uid,
         payload.scenario_id,
         payload.scenario_version_id,
+        payload.wants_rated,
     )
 
     return FriendMatchInvitationResponse(
@@ -99,6 +100,7 @@ def accept_friend_invitation(
         payload.invitation_id,
         payload.scenario_id,
         payload.scenario_version_id,
+        payload.wants_rated,
     )
 
     # The store returns None when the invitation has expired.

@@ -66,6 +66,7 @@ class Session:
     retry_at: float = 0
     terminal_at: float | None = None
     lock: RLock = field(default_factory=RLock)
+    final_scores: dict[str, float] = field(default_factory=dict)
 
     @property
     def total_beats(self):
@@ -139,6 +140,12 @@ class SessionService:
         session.state = data["state"]
         session.reason = data.get("completionReason")
         session.rating_events = tuple(data.get("ratingEvents", []))
+        if session.state == "complete":
+            session.final_scores = {
+                p["uid"]: p["finalScore"]
+                for p in data["participants"]
+                if p.get("finalScore") is not None
+            }
         if session.state in ("complete", "abandoned"):
             session.terminal_at = now
         with self._registry_lock:
@@ -316,8 +323,16 @@ class SessionService:
                 session.reason = session.pending
                 session.state = "abandoned"
             else:
-                session.rating_events = tuple(self.store.finalize(session.pending))
-                session.reason = session.pending.reason
+                result = session.pending
+                session.rating_events = tuple(self.store.finalize(result))
+
+                winner = result.winner_number()
+                session.data["winnerUid"] = None if winner == 0 else result.participant_uids[winner - 1]
+                session.data["forfeitingUid"] = result.forfeiting_uid
+                session.final_scores = dict(zip(
+                    result.participant_uids, result.normalized_scores, strict=True
+                ))
+                session.reason = result.reason
                 session.state = "complete"
         except Exception:
             logger.exception("Could not finalize session %s; retrying", session.id)
@@ -420,7 +435,11 @@ class SessionService:
                     reconnect_until_ms=server_ms + max(0, p.recover_until - now) * 1000
                     if p.recover_until is not None
                     else None,
-                    score=events[p.uid].score if p.uid in events else session.score(p),
+                    score=(
+                        events[p.uid].score
+                        if p.uid in events
+                        else session.final_scores.get(p.uid, session.score(p))
+                    ),
                     beats_hit=len(p.hit_slots),
                     hit_beats=sorted(p.hit_slots),
                     allow_spectators=p.allow_spectators,
@@ -431,4 +450,7 @@ class SessionService:
             finalizing=session.pending is not None,
             completion_reason=session.reason,
             rating_events=list(session.rating_events),
+            is_rated=session.data.get("isRated", True),
+            winner_uid=session.data.get("winnerUid"),
+            forfeiting_uid=session.data.get("forfeitingUid"),
         )
