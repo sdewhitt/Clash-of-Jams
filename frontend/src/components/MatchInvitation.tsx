@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { AppNotification } from "@/lib/schema/types";
-import { declineFriendMatchInvitation } from "@/lib/matchmaking/gameInvitations";
+import { declineMatchInvitation } from "@/lib/matchmaking/gameInvitations";
 import { getFriendName } from "@/lib/friendship/friendRequests";
 import { deleteNotification } from "@/lib/notifications/readNotifications";
 import { useNavigate } from "react-router";
@@ -57,7 +57,7 @@ const baseButtonStyle = `
     disabled:hover:scale-100
 `;
 
-export function FriendMatchInvitation({ notification, }: FriendMatchInvitationProps) {
+export function MatchInvitation({ notification, }: FriendMatchInvitationProps) {
     const navigate = useNavigate();
 
     const [friendName, setFriendName] = useState<string | null>(null);
@@ -73,7 +73,7 @@ export function FriendMatchInvitation({ notification, }: FriendMatchInvitationPr
             setDeclining(true);
             setError(null);
 
-            await declineFriendMatchInvitation({ invitationId: notification.requestId, });
+            await declineMatchInvitation({ invitationId: notification.requestId, });
         } catch (err) {
             console.error("Failed to decline invitation:", err);
 
@@ -224,7 +224,7 @@ export function FriendMatchInvitation({ notification, }: FriendMatchInvitationPr
                                 <button
                                     type="button"
                                     onClick={() => navigate(
-                                        `/multiplayer/friend-invitations/${encodeURIComponent(notification.requestId)}`,
+                                        `/multiplayer/invitations/${encodeURIComponent(notification.requestId)}`,
                                     )}
                                     disabled={declining}
                                     className={`

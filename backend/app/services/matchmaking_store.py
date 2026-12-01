@@ -190,6 +190,19 @@ def validate_user_presence(status_data: dict | None) -> None:
             status=409,
         )
 
+def _require_community_membership(transaction, db, community_id: str, from_uid: str, to_uid: str) -> None:
+    community_ref = db.collection("communities").document(community_id)
+
+    if not community_ref.get(transaction=transaction).exists:
+        raise MatchmakingError("Community not found.", 404)
+
+    for uid in (from_uid, to_uid):
+        member_ref = community_ref.collection("members").document(uid)
+        if not member_ref.get(transaction=transaction).exists:
+            raise MatchmakingError(
+                "Both players must be members of this community.", 403
+            )
+
 class FirestoreMatchmakingStore:
     def __init__(self, database):
         self.db = database
@@ -495,8 +508,8 @@ class FirestoreMatchmakingStore:
 
         commit(self.db.transaction())
 
-    def create_friend_invitation( self, from_uid: str, to_uid: str, scenario_id: str, scenario_version_id: str, wants_rated: bool, ) -> str:
-        """Create a pending invitation between two friends."""
+    def create_match_invitation(self, from_uid: str, to_uid: str, scenario_id: str, scenario_version_id: str, wants_rated: bool, *, community_id: str | None = None,) -> str:
+        """Create a pending friend or community match invitation."""
 
         if from_uid == to_uid:
             raise MatchmakingError("You cannot challenge yourself.", 422)
@@ -539,7 +552,6 @@ class FirestoreMatchmakingStore:
         def commit(transaction):
 
             # Read all documents before performing any writes.
-            friendship = friendship_ref.get(transaction=transaction)
             sender = sender_ref.get(transaction=transaction)
             recipient = recipient_ref.get(transaction=transaction)
 
@@ -585,16 +597,18 @@ class FirestoreMatchmakingStore:
                                 )
                             )
 
-            if not friendship.exists:
-                raise MatchmakingError("You are not friends with this player.", 403)
+            if community_id is None:
+                friendship = friendship_ref.get(transaction=transaction)
+                if not friendship.exists:
+                    raise MatchmakingError("You are not friends with this player.", 403)
 
-            friendship_data = friendship.to_dict()
-
-            if (
-                friendship_data.get("uidA") != min(from_uid, to_uid)
-                or friendship_data.get("uidB") != max(from_uid, to_uid)
-            ):
-                raise MatchmakingError("Invalid friendship record.", 409)
+                friendship_data = friendship.to_dict()
+                if (friendship_data.get("uidA") != min(from_uid, to_uid) or friendship_data.get("uidB") != max(from_uid, to_uid)):
+                    raise MatchmakingError("Invalid friendship record.", 409)
+            else:
+                _require_community_membership(
+                    transaction, self.db, community_id, from_uid, to_uid
+                )
 
             if not sender.exists or not recipient.exists:
                 raise MatchmakingError("A player profile could not be found.", 404)
@@ -686,6 +700,8 @@ class FirestoreMatchmakingStore:
                     "toUid": to_uid,
                     "fromScenarioId": scenario["id"],
                     "fromScenarioVersionId": scenario["version_id"],
+                    "matchOrigin": "community" if community_id is not None else "friend",
+                    "communityId": community_id,
                     "fromWantsRated": wants_rated,
                     "toScenarioId": None,
                     "toScenarioVersionId": None,
@@ -701,7 +717,11 @@ class FirestoreMatchmakingStore:
                 {
                     "notifiedUid": to_uid,
                     "notifierUid": from_uid,
-                    "notificationType": "friend_match_invitation",
+                    "notificationType": (
+                        "community_match_invitation"
+                        if community_id is not None
+                        else "friend_match_invitation"
+                    ),
                     "requestId": invitation_id,
                     "read": False,
                     "createdAt": now,
@@ -723,7 +743,7 @@ class FirestoreMatchmakingStore:
         return commit(self.db.transaction())
     
 
-    def accept_friend_invitation( self, invitation_id: str, accepting_uid: str, scenario_id: str, scenario_version_id: str, wants_rated: bool ) -> str:
+    def accept_match_invitation( self, invitation_id: str, accepting_uid: str, scenario_id: str, scenario_version_id: str, wants_rated: bool ) -> str | None:
         """Accept a friend invitation and atomically create a multiplayer lobby."""
 
         if not invitation_id or "/" in invitation_id:
@@ -839,11 +859,9 @@ class FirestoreMatchmakingStore:
 
         @firestore.transactional
         def commit(transaction):
-
             # ---------------------------------------------------------
             # READ PHASE: Every Firestore read must happen before writes.
             # ---------------------------------------------------------
-
             invitation = invitation_ref.get(transaction=transaction)
 
             lock_snapshot = lock_ref.get(transaction=transaction)
@@ -894,21 +912,35 @@ class FirestoreMatchmakingStore:
 
                 return None
 
-            friendship = friendship_ref.get(transaction=transaction)
+            origin = invitation_data.get("matchOrigin", "friend")
 
-            if not friendship.exists:
-                raise MatchmakingError(
-                    "You are no longer friends with this player.",
-                    403,
+            if origin == "community":
+                community_id = invitation_data.get("communityId")
+                if not isinstance(community_id, str) or not community_id or "/" in community_id:
+                    raise MatchmakingError("Invalid community invitation.", 409)
+
+                _require_community_membership(
+                    transaction, self.db, community_id, from_uid, to_uid
                 )
+                invitation_fields = {
+                    "communityId": community_id,
+                    "matchInvitationId": invitation_id,
+                }
+            elif origin == "friend":
+                friendship = friendship_ref.get(transaction=transaction)
+                if not friendship.exists:
+                    raise MatchmakingError("You are no longer friends with this player.", 403)
 
-            friendship_data = friendship.to_dict()
+                friendship_data = friendship.to_dict()
+                if (
+                    friendship_data.get("uidA") != min(from_uid, to_uid)
+                    or friendship_data.get("uidB") != max(from_uid, to_uid)
+                ):
+                    raise MatchmakingError("Invalid friendship record.", 409)
 
-            if (
-                friendship_data.get("uidA") != min(from_uid, to_uid)
-                or friendship_data.get("uidB") != max(from_uid, to_uid)
-            ):
-                raise MatchmakingError("Invalid friendship record.", 409)
+                invitation_fields = {"friendInvitationId": invitation_id}
+            else:
+                raise MatchmakingError("Unknown match invitation origin.", 409)
 
             profile_snapshots = [
                 ref.get(transaction=transaction) for ref in profiles
@@ -1022,9 +1054,9 @@ class FirestoreMatchmakingStore:
                 "scenarioTitle": selected_scenario["title"],
                 "scenarioDifficulty": selected_scenario["difficulty"],
                 "difficultySource": selected_scenario["difficulty_source"],
-                "matchOrigin": "friend",
+                "matchOrigin": origin,
+                **invitation_fields,
                 "isRated": is_rated,
-                "friendInvitationId": invitation_id,
                 "players": [
                     {
                         "uid": player.uid,
@@ -1051,10 +1083,10 @@ class FirestoreMatchmakingStore:
                     "createdAt": now,
                     "startedAt": None,
                     "endedAt": None,
-                    "matchOrigin": "friend",
                     "isRated": is_rated,
-                    "friendshipId": friendship_id,
-                    "friendInvitationId": invitation_id,
+                    "matchOrigin": origin,
+                    **invitation_fields,
+                    **({"friendshipId": friendship_id} if origin == "friend" else {}),
                     "matchmaking": meta,
                 },
             )
@@ -1120,7 +1152,7 @@ class FirestoreMatchmakingStore:
 
         return commit(self.db.transaction())
     
-    def decline_friend_invitation(
+    def decline_match_invitation(
         self,
         invitation_id: str,
         declining_uid: str,
@@ -1244,7 +1276,7 @@ class FirestoreMatchmakingStore:
         transaction = self.db.transaction()
         return decline_transaction(transaction)
     
-    def expire_friend_invitations(self, limit: int = 100) -> int:
+    def expire_match_invitations(self, limit: int = 100) -> int:
         """Expire pending invitations and clean up their notifications and locks."""
 
         now = datetime.now(UTC)
@@ -1343,7 +1375,7 @@ class FirestoreMatchmakingStore:
         return expired_count
     
 
-    def cancel_friend_invitation(
+    def cancel_match_invitation(
         self,
         invitation_id: str,
         cancelling_uid: str,
@@ -1399,7 +1431,7 @@ class FirestoreMatchmakingStore:
 
             # Make repeated cancellation requests harmless.
             if state == "cancelled":
-                return "cancellled"
+                return "cancelled"
 
             if state == "expired":
                 return "expired"

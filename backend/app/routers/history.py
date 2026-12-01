@@ -37,7 +37,6 @@ def get_public_activity(uid: str):
 
     scenarios = db.collection("scenarios")
     matches = db.collection("matches")
-    ratings = db.collection("users").document(uid).collection("skillRatings")
 
     entries = []
     public_titles: dict[str, str | None] = {}
@@ -72,26 +71,44 @@ def get_public_activity(uid: str):
             "score": run["finalScore"],
         })
 
-    for instrument in Instrument:
-        for snapshot in ratings.document(instrument.value).collection("history").stream():
-            event = snapshot.to_dict()
-            match = matches.document(event["matchId"]).get().to_dict() or {}
-            if match.get("state") != "complete":
-                continue
+    completed_matches = (
+        matches.where(filter=FieldFilter("participantUids", "array_contains", uid))
+        .where(filter=FieldFilter("state", "==", "complete"))
+        .order_by("endedAt", direction=firestore.Query.DESCENDING)
+    )
 
-            title = public_title(match["scenarioId"])
-            if title is None:
-                continue
+    match_count = 0
+    for snapshot in completed_matches.stream():
+        match = snapshot.to_dict()
+        title = public_title(match["scenarioId"])
+        instrument = match.get("matchmaking", {}).get("instrument")
+        if title is None or not instrument:
+            continue
 
-            entries.append({
-                "id": f"match:{snapshot.id}",
-                "kind": "multiplayer",
-                "scenarioTitle": title,
-                "instrument": instrument.value,
-                "playedAt": event["appliedAt"],
-                "score": event["score"],
-                "outcome": event["outcome"],
-            })
+        participant = (
+            snapshot.reference.collection("participants").document(uid).get().to_dict()
+        )
+        if participant is None:
+            continue
+
+        outcome = participant.get("outcome")
+        score = participant.get("finalScore")
+        if outcome is None or score is None:
+            continue
+
+        entries.append({
+            "id": f"match:{snapshot.id}",
+            "kind": "multiplayer",
+            "scenarioTitle": title,
+            "instrument": instrument,
+            "playedAt": match["endedAt"],
+            "score": score,
+            "outcome": outcome,
+        })
+
+        match_count += 1
+        if match_count == 10:
+            break
 
     entries.sort(key=lambda entry: (entry["playedAt"], entry["id"]), reverse=True)
     return {"entries": entries[:10]}

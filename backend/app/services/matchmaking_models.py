@@ -47,7 +47,7 @@ class QueueCancel(ApiModel):
     queue_id: str = Field(min_length=1, max_length=128, pattern=r"^[^/]+$")
     leave_lobby: bool = False
 
-class CreateFriendMatchRequest(ApiModel):
+class CreateMatchInvitationRequest(ApiModel):
     to_uid: str = Field(
         alias="toUid",
         min_length=1,
@@ -66,10 +66,9 @@ class CreateFriendMatchRequest(ApiModel):
         max_length=128,
         pattern=r"^[^/]+$",
     )
-    wants_rated: bool = False
+    wants_rated: bool = False    
 
-
-class AcceptFriendMatchRequest(ApiModel):
+class AcceptMatchInvitationRequest(ApiModel):
     invitation_id: str = Field(
         alias="invitationId",
         min_length=1,
@@ -90,20 +89,12 @@ class AcceptFriendMatchRequest(ApiModel):
     )
     wants_rated: bool = False
 
-class FriendMatchInvitationResponse(ApiModel):
+class MatchInvitationResponse(ApiModel):
     invitation_id: str = Field(alias="invitationId")
     match_id: str | None = Field(alias="matchId")
     state: Literal["pending", "accepted", "declined", "expired", "cancelled"]
 
-class DeclineFriendMatchRequest(ApiModel):
-    invitation_id: str = Field(
-        alias="invitationId",
-        min_length=1,
-        max_length=128,
-        pattern=r"^[^/]+$",
-    )
-
-class CancelFriendMatchRequest(ApiModel):
+class MatchInvitationActionRequest(ApiModel):
     invitation_id: str = Field(
         alias="invitationId",
         min_length=1,

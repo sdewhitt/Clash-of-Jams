@@ -163,6 +163,24 @@ class MatchmakingService:
                     self._queue.pop(player.uid, None)
                 self.decisions.append({"matchId": match_id, **decision.record(self.policy)})
     
+    def create_community_invitation(
+        self,
+        from_uid: str,
+        to_uid: str,
+        scenario_id: str,
+        scenario_version_id: str,
+        community_id: str,
+        wants_rated: bool = False,
+    ) -> str:
+        return self.store.create_match_invitation(
+            from_uid=from_uid,
+            to_uid=to_uid,
+            scenario_id=scenario_id,
+            scenario_version_id=scenario_version_id,
+            wants_rated=wants_rated,
+            community_id=community_id,
+        )
+
     def create_friend_invitation(
         self,
         from_uid: str,
@@ -171,8 +189,7 @@ class MatchmakingService:
         scenario_version_id: str,
         wants_rated: bool = False,
     ) -> str:
-        """Challenge an existing friend to a match."""
-        return self.store.create_friend_invitation(
+        return self.store.create_match_invitation(
             from_uid=from_uid,
             to_uid=to_uid,
             scenario_id=scenario_id,
@@ -180,7 +197,7 @@ class MatchmakingService:
             wants_rated=wants_rated,
         )
 
-    def accept_friend_invitation(
+    def accept_match_invitation(
         self,
         accepting_uid: str,
         invitation_id: str,
@@ -189,7 +206,7 @@ class MatchmakingService:
         wants_rated: bool = False,
     ) -> str | None:
         """Accept a friend challenge and create the shared lobby."""
-        return self.store.accept_friend_invitation(
+        return self.store.accept_match_invitation(
             invitation_id=invitation_id,
             accepting_uid=accepting_uid,
             scenario_id=scenario_id,
@@ -197,26 +214,26 @@ class MatchmakingService:
             wants_rated=wants_rated,
         )
     
-    def decline_friend_invitation(
+    def decline_match_invitation(
         self,
         declining_uid: str,
         invitation_id: str,
     ) -> str:
-        return self.store.decline_friend_invitation(
+        return self.store.decline_match_invitation(
             invitation_id,
             declining_uid,
         )
     
-    def cancel_friend_invitation(
+    def cancel_match_invitation(
         self,
         cancelling_uid: str,
         invitation_id: str,
     ) -> str:
         """Cancel a pending friend challenge sent by the current user."""
-        return self.store.cancel_friend_invitation(
+        return self.store.cancel_match_invitation(
             invitation_id,
             cancelling_uid,
         )
         
-    def expire_friend_invitations(self) -> int:
-        return self.store.expire_friend_invitations()
+    def expire_match_invitations(self) -> int:
+        return self.store.expire_match_invitations()

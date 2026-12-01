@@ -497,7 +497,7 @@ export function PublicProfile() {
                 </div>
 
                 <div className={` 
-                    w-full 
+                    w-full max-h-120
                     flex flex-col
                     bg-linear-to-b
                     from-accent-start from-50

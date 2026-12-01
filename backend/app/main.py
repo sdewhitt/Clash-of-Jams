@@ -77,7 +77,7 @@ def create_app() -> FastAPI:
             while True:
                 try:
                     expired_count = await run_in_threadpool(
-                        matchmaker.expire_friend_invitations
+                        matchmaker.expire_match_invitations
                     )
 
                     if expired_count:

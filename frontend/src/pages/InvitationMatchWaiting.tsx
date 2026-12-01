@@ -7,17 +7,21 @@ import { NotificationButton } from "@/components/NotificationButton";
 import { LiveElo } from "@/components/LiveElo";
 import { ProfileButton } from "@/components/ProfileButton";
 import { useAuth } from "@/lib/auth/useAuth";
-import { cancelFriendMatchInvitation, acceptFriendMatchInvitation, declineFriendMatchInvitation, createFriendMatchInvitation } from "@/lib/matchmaking/gameInvitations";
+import { cancelMatchInvitation, acceptMatchInvitation, declineMatchInvitation, createFriendMatchInvitation, createCommunityMatchInvitation } from "@/lib/matchmaking/gameInvitations";
 import { InvitationMatchScenarioPicker, type ScenarioSelection } from "@/components/InvitationMatchScenarioPicker";
 import type { MatchInvitation } from "@/lib/schema/types";
 import { getFriendName } from "@/lib/friendship/friendRequests";
 
 export function InvitationMatchWaiting() {
     const { user, profile } = useAuth();
-    const { invitationId, friendUid } = useParams<{
-        invitationId: string;
-        friendUid: string;
-    }>();
+    const { invitationId, friendUid, communityId, memberUid } = useParams<{
+        invitationId: string
+        friendUid: string
+        communityId: string
+        memberUid: string
+    }>()
+    
+    const targetUid = memberUid ?? friendUid
     
     const [sending, setSending] = useState(false);
     const [sendError, setSendError] = useState<string | null>(null);
@@ -37,7 +41,7 @@ export function InvitationMatchWaiting() {
     const senderUid = invitation?.fromUid;
     const senderScenarioId = invitation?.fromScenarioId;
     const isPendingRecipient = invitation?.state === "pending" && user?.uid === invitation.toUid;
-    const senderRequestedElo = invitation?.fromWantsRated === true;
+    const senderRequestedElo = invitation?.fromWantsRated === true
 
     const [selection, setSelection] = useState<ScenarioSelection | null>(null);
 
@@ -62,7 +66,7 @@ export function InvitationMatchWaiting() {
         setCancelError(null);
 
         try {
-            await cancelFriendMatchInvitation({ invitationId });
+            await cancelMatchInvitation({ invitationId });
         } catch (error) {
             console.error("Failed to cancel challenge:", error);
             setCancelError(
@@ -145,27 +149,31 @@ export function InvitationMatchWaiting() {
     }, [isPendingRecipient, senderUid, senderScenarioId]);
 
     async function handleSendChallenge() {
-        if (!friendUid || !selection || sending) return;
-    
-        setSending(true);
-        setSendError(null);
-    
+        if (!targetUid || !selection || sending) {
+            return;
+        }
+        
+        setSending(true)
+        setSendError(null)
+        
         try {
-            const { invitationId: createdId } = await createFriendMatchInvitation({
-                toUid: friendUid,
+            const request = {
+                toUid: targetUid,
                 scenarioId: selection.scenarioId,
                 scenarioVersionId: selection.scenarioVersionId,
                 wantsRated: isChecked,
-            });
-    
-            setSelection(null);
-            navigate(`/multiplayer/friend-invitations/${encodeURIComponent(createdId)}`, {replace: true,});
+            }
+        
+            const { invitationId: createdId } = communityId ? await createCommunityMatchInvitation(communityId, request) : await createFriendMatchInvitation(request)
+        
+            setSelection(null)
+            navigate(`/multiplayer/invitations/${encodeURIComponent(createdId)}`, {replace: true,})
         } catch (error) {
             setSendError(
-                error instanceof Error ? error.message : "Unable to send your challenge.",
-            );
+            error instanceof Error ? error.message : "Unable to send your challenge.",
+            )
         } finally {
-            setSending(false);
+            setSending(false)
         }
     }
 
@@ -178,7 +186,7 @@ export function InvitationMatchWaiting() {
         setAcceptError(null);
     
         try {
-            await acceptFriendMatchInvitation({
+            await acceptMatchInvitation({
                 invitationId,
                 ...selection,
                 wantsRated: senderRequestedElo && isChecked,
@@ -199,7 +207,7 @@ export function InvitationMatchWaiting() {
             setDeclining(true);
             setDecliningError(null);
 
-            await declineFriendMatchInvitation({ invitationId: invitationId, });
+            await declineMatchInvitation({ invitationId: invitationId, });
         } catch (err) {
             console.error("Failed to decline invitation:", err);
 
@@ -213,7 +221,7 @@ export function InvitationMatchWaiting() {
         }
     }
 
-    if (friendUid) {
+    if (targetUid) {
         return (
             <div className="flex h-dvh w-full flex-col overflow-hidden">
                 <header className={`
@@ -234,7 +242,7 @@ export function InvitationMatchWaiting() {
                 }>
                     <div className="flex ml-12">
                         <BackButton onClick={() => navigate(-1)}/>
-                        <h1 className="ml-4 text-4xl font-bold text-ink">Friendly Competition</h1>
+                        <h1 className="ml-4 text-4xl font-bold text-ink">{!communityId ? "Community": "Friendly"} Competition</h1>
                     </div>
     
                     <div className="ml-auto flex items-center gap-3 sm:gap-4 mr-12">
@@ -323,8 +331,8 @@ export function InvitationMatchWaiting() {
                             <label className="mx-4 py-2 text-lg">
                                 <input
                                     type="checkbox"
-                                    checked={senderRequestedElo && isChecked}
-                                    disabled={!senderRequestedElo || accepting || declining}
+                                    checked={isChecked}
+                                    disabled={sending}
                                     onChange={handleChange}
                                     className="px-2 mx-2"
                                 />
@@ -346,7 +354,7 @@ export function InvitationMatchWaiting() {
                             <p className="py-2 text-2xl text-ink text-center font-bold bg-radial from-accent-start via-accent-middle to-accent-end">Match Handler</p>
                             <button
                                 type="button"
-                                disabled={!selection || sending}
+                                disabled={!selection || sending || accepting || declining}
                                 onClick={() => void handleSendChallenge()}
                                 className={`
                                     mx-4 mb-2 px-4 py-3
@@ -377,7 +385,14 @@ export function InvitationMatchWaiting() {
     }
 
     if (loading) {
-        return <p>Connecting to invitation...</p>;
+        return (
+            <div className="flex h-full flex-col items-center justify-center gap-4">
+                <div className="h-32 w-32 animate-spin rounded-full border-10 border-accent-start border-t-transparent"></div>
+                <p className="text-center text-4xl py-4">
+                    Connecting to invitation...
+                </p>
+            </div>
+        );
     }
 
     if (error) {
@@ -696,7 +711,8 @@ export function InvitationMatchWaiting() {
                             <label className="mx-4 py-2 text-lg">
                                 <input
                                     type="checkbox"
-                                    checked={isChecked}
+                                    checked={senderRequestedElo && isChecked}
+                                    disabled={!senderRequestedElo || accepting || declining}
                                     onChange={handleChange}
                                     className="px-2 mx-2"
                                 />
@@ -778,12 +794,12 @@ export function InvitationMatchWaiting() {
             <div className="h-12 w-12 animate-spin rounded-full border-4 border-accent-start border-t-transparent" />
 
             <h1 className="text-3xl font-bold text-ink">
-                Waiting for your friend...
+                Waiting for your opponent...
             </h1>
 
             <p className="text-muted">
                 Your challenge has been sent. You'll automatically enter
-                the lobby when your friend accepts.
+                the lobby when your opponent accepts.
             </p>
             <button
                 type="button"
