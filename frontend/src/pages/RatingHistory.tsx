@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router'
 import { BackButton } from '@/components/BackButton'
 import { EloDisplay } from '@/components/EloDisplay'
 import { ProfileButton } from '@/components/ProfileButton'
-import { RatingResult } from '@/components/RatingResult'
 import { useAuth } from '@/lib/auth/useAuth'
 import { useRatingHistory } from '@/lib/ratings/useRatingHistory'
 import { useInstrumentPreference } from '@/lib/ratings/useInstrumentPreference'
@@ -11,6 +10,8 @@ import { useSkillRatings } from '@/lib/ratings/useSkillRatings'
 import { INSTRUMENTS, type Instrument } from '@/lib/schema/types'
 import { LiveElo } from '@/components/LiveElo'
 import { NotificationButton } from '@/components/NotificationButton'
+import { useCompletedMatches } from '@/lib/ratings/useCompletedMatches'
+import { CompletedMatchCard } from '@/components/CompletedMatchCard'
 
 export function RatingHistory() {
   const { user, profile } = useAuth()
@@ -22,7 +23,11 @@ export function RatingHistory() {
   )
   const rating = ratings.find((item) => item.instrument === instrument)
   // A confirmed zero match count is already an empty history; don't fetch it.
+  const completed = useCompletedMatches(user?.uid, instrument)
   const history = useRatingHistory(user?.uid, instrument, !loading && rating?.gamesPlayed !== 0)
+  const eventsByMatchId = new Map(
+    history.events.map((event) => [event.matchId, event]),
+  )
 
   return (
     <main className="min-h-screen text-ink">
@@ -90,25 +95,31 @@ export function RatingHistory() {
           )}
         </section>
         <h2 className="text-xl font-bold">Recent matches</h2>
-        {loading || history.loading ? (
+        {completed.loading ? (
           <p>Loading history…</p>
-        ) : history.error ? (
+        ) : completed.error ? (
           <div className="space-y-3">
-            <p role="alert">{history.error}</p>
+            <p role="alert">{completed.error}</p>
             <button
               type="button"
-              onClick={history.retry}
-              className="cursor-pointer rounded-lg border-2 border-accent-start px-4 py-2 font-bold"
+              onClick={completed.retry}
+              className="rounded-lg border-2 border-accent-start px-4 py-2 font-bold"
             >
               Try again
             </button>
           </div>
-        ) : history.events.length === 0 ? (
+        ) : completed.matches.length === 0 ? (
           <p className="rounded-xl border-2 border-accent-start p-5 text-muted">
             No previous matches. Your match results will appear here.
           </p>
         ) : (
-          history.events.map((event) => <RatingResult key={event.matchId} event={event} />)
+          completed.matches.map((match) => (
+            <CompletedMatchCard
+              key={match.matchId}
+              match={match}
+              ratingEvent={eventsByMatchId.get(match.matchId)}
+            />
+          ))
         )}
       </div>
     </main>

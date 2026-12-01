@@ -81,7 +81,7 @@ export type InvitationState = (typeof INVITATION_STATES)[number]
 
 export const REQUEST_STATES = ['pending', 'accepted', 'declined', 'blocked'] as const
 export type FriendshipState = (typeof REQUEST_STATES)[number]
-export type  CommunityState = (typeof REQUEST_STATES)[number]
+export type CommunityState = (typeof REQUEST_STATES)[number]
 
 export const COMMUNITY_ROLES = ['owner', 'moderator', 'member'] as const
 export type CommunityRole = (typeof COMMUNITY_ROLES)[number]
@@ -92,6 +92,12 @@ export type HitVerdict = (typeof HIT_VERDICTS)[number]
 export type ModerationTargetType = 'user' | 'scenario' | 'recording'
 
 export type RelationshipStatus = 'friend' | 'friendOfFriend' | 'none'
+
+export type PendingFriendRow = {
+  profile: SearchProfile;
+  initiatorUid: FriendRequest["initiatorUid"];
+  createdAt: FriendRequest["createdAt"];
+};
 
 /* ------------------------------------------------------- primary database */
 
@@ -564,7 +570,7 @@ export interface CommunityAnnouncement {
 }
 
 export interface CommunityRequest {
-  memberUid: string
+  memberUid: string | null
   outsiderUid: string
   requestType: string
   status: CommunityState
@@ -644,6 +650,11 @@ export interface MatchInvitation {
   toScenarioId: string | null
   toScenarioVersionId: string | null
 
+  fromWantsRated?: boolean
+
+  matchOrigin?: "friend" | "community"
+  communityId?: string | null
+
   state: InvitationState
 
   createdAt: Timestamp
@@ -651,30 +662,27 @@ export interface MatchInvitation {
   updatedAt: Timestamp
 }
 
-export interface CreateFriendMatchRequest {
+export interface CreateMatchInvitationRequest {
   toUid: string
   scenarioId: string
   scenarioVersionId: string
+  wantsRated?: boolean
 }
 
-export interface AcceptFriendMatchRequest {
+export interface MatchInvitationActionRequest {
   invitationId: string
+}
+
+export interface AcceptMatchInvitationRequest extends MatchInvitationActionRequest {
   scenarioId: string
   scenarioVersionId: string
+  wantsRated?: boolean
 }
 
-export interface FriendMatchInvitationResponse {
+export interface MatchInvitationResponse {
   invitationId: string
   matchId: string | null
   state: InvitationState
-}
-
-export interface DeclineFriendMatchRequest {
-  invitationId: string
-}
-
-export interface CancelFriendMatchRequest {
-  invitationId: string
 }
 
 /** recordingShares/{shareId} — a run recording the owner chose to publish. */
@@ -764,6 +772,9 @@ export interface SessionSnapshot {
   finalizing: boolean
   completionReason: string | null
   ratingEvents: (Omit<RatingEvent, 'appliedAt'> & { appliedAt: string })[]
+  isRated?: boolean
+  winnerUid?: string | null
+  forfeitingUid?: string | null
 }
 
 export interface SessionEvent {
