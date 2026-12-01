@@ -3,14 +3,22 @@ import userEvent from '@testing-library/user-event'
 import { Timestamp } from 'firebase/firestore'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { useSkillRatings } from '@/lib/ratings/useSkillRatings'
+import { ApiError, apiFetch } from '@/lib/api'
+import type { RecentMatch } from '@/lib/ratings/useCompletedMatches'
 import { useRatingHistory } from '@/lib/ratings/useRatingHistory'
+import { useSkillRatings } from '@/lib/ratings/useSkillRatings'
 import type { Instrument, RatingEvent } from '@/lib/schema/types'
 import { Home } from '@/pages/Home'
 import { RatingHistory } from '@/pages/RatingHistory'
 import { renderWithAuth, signedIn } from '@/test/render'
 
 type Snapshot = { docs: { data: () => unknown }[]; data: () => Record<string, unknown> }
+
+vi.mock('@/lib/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/api')>()),
+  apiFetch: vi.fn(),
+}))
+
 const { listeners, settings, updateDoc } = vi.hoisted(() => ({
   settings: new Map<string, Record<string, unknown>>(),
   updateDoc: vi.fn(),
@@ -77,6 +85,18 @@ const event: RatingEvent = {
   appliedAt: now,
 }
 
+const completedMatch: RecentMatch = {
+  matchId: event.matchId,
+  scenarioTitle: 'Shared riff',
+  endedAt: now.toDate().toISOString(),
+  isRated: true,
+  outcome: event.outcome,
+  score: event.score,
+  opponentScore: event.opponentScore,
+}
+const pianoMatchesPath = '/history/matches?limit=20&instrument=piano'
+const guitarMatchesPath = '/history/matches?limit=20&instrument=guitar'
+
 function emit(path: string, documents: unknown[] = [], data: Record<string, unknown> = {}) {
   const listener = listeners.get(path)
   if (!listener) throw new Error('No subscription at ' + path)
@@ -106,6 +126,7 @@ function emitPreferences( data: Record<string, unknown> = {} ) {
 beforeEach(() => {
   listeners.clear()
   settings.clear()
+  vi.mocked(apiFetch).mockReset().mockResolvedValue([])
 
   updateDoc
     .mockReset()
@@ -277,16 +298,21 @@ describe('Elo UI', () => {
     expect(screen.getByLabelText('Instrument')).toHaveValue('piano')
   })
 
-  it('shows empty history then renders a committed rating breakdown', () => {
-    renderWithAuth(<RatingHistory />, { auth: signedIn(), route: '/ratings' })
+  it('shows empty history when there are no completed matches', async () => {
+    renderWithAuth(<RatingHistory />, { auth: signedIn() })
     expect(screen.getByText('Loading history…')).toBeInTheDocument()
     emitRating()
     expect(listeners.has('users/user-1/skillRatings/piano/history')).toBe(false)
-    expect(screen.getByText(/No previous matches/)).toBeInTheDocument()
+    expect(await screen.findByText(/No previous matches/)).toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('renders a committed rating breakdown for a completed match', async () => {
+    vi.mocked(apiFetch).mockResolvedValue([completedMatch])
+    renderWithAuth(<RatingHistory />, { auth: signedIn() })
     emitRating(416)
     emit('users/user-1/skillRatings/piano/history', [event])
-    expect(screen.getByRole('heading', { name: 'Win' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Win' })).toBeInTheDocument()
     expect(screen.getByLabelText('Rating change')).toHaveTextContent('400 → 416 (+16)')
     expect(screen.getByText('90%')).toBeInTheDocument()
     expect(screen.getByText('70%')).toBeInTheDocument()
@@ -294,45 +320,40 @@ describe('Elo UI', () => {
   })
 
   it('switches instruments without showing the previous result', async () => {
+    vi.mocked(apiFetch).mockImplementation(async (path) =>
+      path === pianoMatchesPath ? [completedMatch] : [],
+    )
     renderWithAuth(<RatingHistory />, { auth: signedIn() })
     emitRating(416)
     emit('users/user-1/skillRatings/piano/history', [event])
+    expect(await screen.findByLabelText('Rating change')).toBeInTheDocument()
     await userEvent.selectOptions(screen.getByLabelText('Instrument'), 'guitar')
     expect(screen.queryByRole('heading', { name: 'Win' })).not.toBeInTheDocument()
-    emit('users/user-1/skillRatings/guitar/history')
-    expect(screen.getByText(/No previous matches/)).toBeInTheDocument()
+    expect(await screen.findByText(/No previous matches/)).toBeInTheDocument()
+    expect(apiFetch).toHaveBeenCalledWith(guitarMatchesPath)
   })
 
-  it('renders rating and history permission errors', () => {
+  it('renders rating subscription and completed match request errors', async () => {
+    vi.mocked(apiFetch).mockRejectedValue(new ApiError(403, 'Forbidden'))
     renderWithAuth(<RatingHistory />, { auth: signedIn() })
-    emitRating(416)
-    act(() => {
-      listeners.get('users/user-1/skillRatings')!.error()
-      listeners.get('users/user-1/skillRatings/piano/history')!.error()
-    })
+    act(() => listeners.get('users/user-1/skillRatings')!.error())
+    expect(await screen.findByText('Could not load recent matches.')).toBeInTheDocument()
+    expect(screen.getByText('Could not load your ratings.')).toBeInTheDocument()
     expect(screen.getAllByRole('alert')).toHaveLength(2)
-    expect(screen.getByText('Could not load your rating history.')).toBeInTheDocument()
     expect(screen.queryByText(/No previous matches/)).not.toBeInTheDocument()
   })
 
-  it('retries a failed history listener and renders committed results without a reload', async () => {
-    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    try {
-      renderWithAuth(<RatingHistory />, { auth: signedIn() })
-      emitRating(416)
-      const failed = listeners.get('users/user-1/skillRatings/piano/history')!
-      act(() => failed.error())
-      expect(screen.getByRole('alert')).toHaveTextContent('Could not load your rating history')
-      await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
-      expect(failed.unsubscribe).toHaveBeenCalledOnce()
-      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-      expect(screen.getByText('Loading history…')).toBeInTheDocument()
-      expect(listeners.get('users/user-1/skillRatings/piano/history')).not.toBe(failed)
-      emit('users/user-1/skillRatings/piano/history', [event])
-      expect(screen.getByRole('heading', { name: 'Win' })).toBeInTheDocument()
-      expect(screen.getByLabelText('Rating change')).toHaveTextContent('400 → 416 (+16)')
-    } finally {
-      warning.mockRestore()
-    }
+  it('retries a failed completed match request and renders results without a reload', async () => {
+    vi.mocked(apiFetch)
+      .mockRejectedValueOnce(new ApiError(503, 'Unavailable'))
+      .mockResolvedValueOnce([completedMatch])
+    renderWithAuth(<RatingHistory />, { auth: signedIn() })
+    emitRating(416)
+    emit('users/user-1/skillRatings/piano/history', [event])
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load recent matches.')
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByLabelText('Rating change')).toHaveTextContent('400 → 416 (+16)')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(apiFetch).toHaveBeenNthCalledWith(2, pianoMatchesPath)
   })
 })
