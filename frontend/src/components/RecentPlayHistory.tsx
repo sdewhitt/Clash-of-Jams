@@ -4,7 +4,8 @@ import { HistoryRow } from '@/components/HistoryRow'
 import { fetchPlayHistory, type PlayHistoryEntry } from '@/lib/runs/history'
 import { useAuth } from '@/lib/auth/useAuth'
 import { useRecentMatchHistory } from '@/lib/ratings/useRatingHistory'
-import { RatingResult } from './RatingResult'
+import { useCompletedMatches } from '@/lib/ratings/useCompletedMatches'
+import { CompletedMatchCard } from './CompletedMatchCard'
 
 export function RecentPlayHistory() {
     const { user } = useAuth()
@@ -15,7 +16,10 @@ export function RecentPlayHistory() {
     const [failed, setFailed] = useState(false)
 
     const [view, setView] = useState<"solo" | "multiplayer">("solo");
-    const { events, loading, error } = useRecentMatchHistory(user?.uid)
+    const multiplayerUid = view === 'multiplayer' ? user?.uid : undefined
+    const completed = useCompletedMatches(multiplayerUid, undefined, 5)
+    const { events } = useRecentMatchHistory(multiplayerUid)
+    const eventsByMatchId = new Map(events.map((event) => [event.matchId, event]))
 
     useEffect(() => {
         let cancelled = false
@@ -203,37 +207,29 @@ export function RecentPlayHistory() {
                         )}
                     </>
                 )}
-                {view === "multiplayer" && (
-                    <>
-                        {error && (
-                            <p role="alert">
-                                {error}
-                            </p>
+                {view === 'multiplayer' && (
+                    <div className="space-y-3">
+                        {completed.loading ? (
+                        <p>Loading recent matches…</p>
+                        ) : completed.error ? (
+                        <>
+                            <p role="alert">{completed.error}</p>
+                            <button type="button" onClick={completed.retry}>
+                            Try again
+                            </button>
+                        </>
+                        ) : completed.matches.length === 0 ? (
+                        <p>You have not played any online matches yet.</p>
+                        ) : (
+                        completed.matches.map((match) => (
+                            <CompletedMatchCard
+                            key={match.matchId}
+                            match={match}
+                            ratingEvent={eventsByMatchId.get(match.matchId)}
+                            />
+                        ))
                         )}
-
-                        {loading && (
-                            <div className="flex h-full flex-col items-center justify-center gap-4">
-                                <div className="h-32 w-32 animate-spin rounded-full border-10 border-accent-start border-t-transparent"></div>
-                                <p className="text-center text-4xl py-4">
-                                    Loading recent activity...
-                                </p>
-                            </div>
-                        )}
-
-                        {!loading && !error && events.length === 0 && (
-                            <p
-                                className='text-2xl text-ink text-center'
-                            >
-                                You have not played any online matches yet
-                            </p>
-                        )}
-
-                        <div className='h-1/6 overflow-y-auto overscroll-contain'>
-                            {events.map((event) => (
-                                <RatingResult key={event.matchId} event={event} />
-                            ))}
-                        </div>
-                    </>
+                    </div>
                 )}
             </div>
         </section>

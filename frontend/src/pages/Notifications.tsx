@@ -1,11 +1,10 @@
 import { BackButton } from "@/components/BackButton";
 import { CommunityRequestNotification } from "@/components/CommunityRequestNotification";
-import { FriendMatchInvitation } from "@/components/FriendMatchInvitation";
+import { MatchInvitation } from "@/components/MatchInvitation";
 import { FriendRequestNotification } from "@/components/FriendRequestNotification";
 import { LiveElo } from "@/components/LiveElo";
 import { ProfileButton } from "@/components/ProfileButton";
 import { useAuth } from "@/lib/auth/useAuth";
-// import { deleteNotification } from "@/lib/notifications/readNotifications";
 import { useNotifications } from "@/lib/notifications/useNotifications";
 import { Bell } from "lucide-react";
 import { useState } from "react";
@@ -280,9 +279,9 @@ export function Notifications() {
                                 sortedNotifications.map((notification) => {
                                     const key = notification.id ?? notification.requestId;
             
-                                    if (notification.notificationType === "friend_match_invitation") {
+                                    if (notification.notificationType === "friend_match_invitation" || notification.notificationType === "community_match_invitation") {
                                         return (
-                                            <FriendMatchInvitation
+                                            <MatchInvitation
                                                 key={key}
                                                 notification={notification}
                                             />

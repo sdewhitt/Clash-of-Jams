@@ -52,10 +52,11 @@ const outcomes = [
 ] as const
 
 for (const outcome of outcomes) {
-  test('live history explains ' + outcome.result, async ({ page, data, player, opponent }) => {
+  test('recent match history explains ' + outcome.result, async ({ page, data, player, opponent }) => {
     await signIn(page, player, '/recent_matches')
     await expect(page.getByText('No previous matches.', { exact: false })).toBeVisible()
     await (await prepareResult(data, player, opponent, outcome.result)).apply()
+    await page.reload()
     const card = page.getByRole('article')
     await expect(card).toHaveCount(1)
     await expect(card.getByRole('heading', { name: outcome.label, exact: true })).toBeVisible()

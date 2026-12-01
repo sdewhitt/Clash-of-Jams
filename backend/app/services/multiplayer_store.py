@@ -64,7 +64,7 @@ class FirestoreSessionStore:
         if not all(data["participants"]) or "matchmaking" not in data:
             raise MatchmakingError("This match has no multiplayer lobby.")
         data["ratingEvents"] = []
-        if data["state"] == "complete":
+        if data["state"] == "complete" and data.get("isRated", True):
             for player_uid in data["participantUids"]:
                 event = self.db.document(
                     f"users/{player_uid}/skillRatings/{data['matchmaking']['instrument']}"

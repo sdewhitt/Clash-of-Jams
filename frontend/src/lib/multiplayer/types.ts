@@ -44,6 +44,9 @@ export interface SessionSnapshot {
   finalizing: boolean
   completionReason: string | null
   ratingEvents: (Omit<RatingEvent, 'appliedAt'> & { appliedAt: string })[]
+  isRated?: boolean
+  winnerUid?: string | null
+  forfeitingUid?: string | null
 }
 
 export interface SessionEvent {

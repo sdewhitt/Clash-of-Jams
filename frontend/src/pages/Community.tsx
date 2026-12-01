@@ -790,21 +790,92 @@ function CommunityContent({selectedSetting, activeUid, community, members, membe
                                                         </div>
                                                     </div>
 
-                                                    {canModifyRoles ? (
-                                                        <div
-                                                            className="shrink-0 w-32 h-10"
-                                                            onClick={(event) => event.stopPropagation()}
-                                                        >
-                                                            <select
-                                                                value={member.role}
-                                                                onChange={(event) =>
-                                                                    handleRoleChange(
-                                                                        member.uid,
-                                                                        event.target.value as CommunityRole
+                                                    <div className="flex flex-row gap-4">
+                                                        {currentMembership && member.uid !== activeUid && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={(event) => {
+                                                                    event.stopPropagation()
+                                                                    navigate(
+                                                                        `/multiplayer/community-challenges/new/` +
+                                                                        `${encodeURIComponent(community.id)}/${encodeURIComponent(member.uid)}`,
                                                                     )
-                                                                }
+                                                                }}
                                                                 className="
-                                                                    w-full h-full
+                                                                    shrink-0
+                                                                    inline-flex
+                                                                    items-center
+                                                                    justify-centers
+                                                                    px-4 py-2
+                                                                    rounded-full
+                                                                    border-2 border-ink
+                                                                    bg-radial
+                                                                    from-contrast-start
+                                                                    via-contrast-middle
+                                                                    to-contrast-end
+                                                                    cursor-pointer
+                                                                    text-ink
+                                                                    text-sm font-semibold
+                                                                    hover:scale-105
+                                                                    hover:brightness-120
+                                                                    hover:bg-radial
+                                                                    hover:from-accent-base-start 
+                                                                    hover:via-accent-base-middle
+                                                                    hover:to-accent-base-end
+                                                                    active:scale-95
+                                                                    active:brightness-80
+                                                                    ease-in-out
+                                                                    transition-color
+                                                                    capitalize
+                                                                "
+                                                            >
+                                                                Challenge
+                                                            </button>
+                                                        )}
+
+                                                        {canModifyRoles ? (
+                                                            <div
+                                                                className="shrink-0 w-32 h-10"
+                                                                onClick={(event) => event.stopPropagation()}
+                                                            >
+                                                                <select
+                                                                    value={member.role}
+                                                                    onChange={(event) =>
+                                                                        handleRoleChange(
+                                                                            member.uid,
+                                                                            event.target.value as CommunityRole
+                                                                        )
+                                                                    }
+                                                                    className="
+                                                                        w-full h-full
+                                                                        rounded-full
+                                                                        border-2 border-ink
+                                                                        bg-radial
+                                                                        from-contrast-start
+                                                                        via-contrast-middle
+                                                                        to-contrast-end
+                                                                        text-ink
+                                                                        text-sm font-semibold
+                                                                        text-center
+                                                                        cursor-pointer
+                                                                        outline-none
+                                                                        focus:border-accent-soft
+                                                                        hover:brightness-125
+                                                                        transition
+                                                                    "
+                                                                >
+                                                                    <option value="member">Member</option>
+                                                                    <option value="moderator">Moderator</option>
+                                                                </select>
+                                                            </div>
+                                                        ) : (
+                                                            <div
+                                                                className="
+                                                                    shrink-0
+                                                                    inline-flex
+                                                                    items-center
+                                                                    justify-center
+                                                                    h-10 w-32
                                                                     rounded-full
                                                                     border-2 border-ink
                                                                     bg-radial
@@ -813,40 +884,13 @@ function CommunityContent({selectedSetting, activeUid, community, members, membe
                                                                     to-contrast-end
                                                                     text-ink
                                                                     text-sm font-semibold
-                                                                    text-center
-                                                                    cursor-pointer
-                                                                    outline-none
-                                                                    focus:border-accent-soft
-                                                                    hover:brightness-125
-                                                                    transition
+                                                                    capitalize
                                                                 "
                                                             >
-                                                                <option value="member">Member</option>
-                                                                <option value="moderator">Moderator</option>
-                                                            </select>
-                                                        </div>
-                                                    ) : (
-                                                        <div
-                                                            className="
-                                                                shrink-0
-                                                                inline-flex
-                                                                items-center
-                                                                justify-center
-                                                                h-10 w-32
-                                                                rounded-full
-                                                                border-2 border-ink
-                                                                bg-radial
-                                                                from-contrast-start
-                                                                via-contrast-middle
-                                                                to-contrast-end
-                                                                text-ink
-                                                                text-sm font-semibold
-                                                                capitalize
-                                                            "
-                                                        >
-                                                            {member.role}
-                                                        </div>
-                                                    )}
+                                                                {member.role}
+                                                            </div>
+                                                        )}
+                                                    </div>
                                                 </div>
                                             );
                                         })

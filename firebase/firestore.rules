@@ -763,9 +763,7 @@ service cloud.firestore {
 
     match /matchInvitations/{invitationId} {
       allow read: if isSelf(resource.data.fromUid) || isSelf(resource.data.toUid);
-      allow create: if isSelf(request.resource.data.fromUid);
-      allow update: if isSelf(resource.data.toUid) || isSelf(resource.data.fromUid);
-      allow delete: if isSelf(resource.data.fromUid) || isAdmin();
+      allow write: if false;
     }
 
     match /recordingShares/{shareId} {

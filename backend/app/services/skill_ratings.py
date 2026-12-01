@@ -153,125 +153,153 @@ def finalize_match(db, result: FinalMatchResult) -> tuple[RatingEvent, RatingEve
         match = match_ref.get(transaction=transaction)
         if not match.exists:
             raise MatchRatingError("Match does not exist")
+
         data = match.to_dict()
         if data.get("mode") != "versus_1v1" or data.get("participantUids") != list(
             result.participant_uids
         ):
             raise MatchRatingError("Result does not match the registered versus participants")
-        histories = [ref.get(transaction=transaction) for ref in history_refs]
-        if data.get("state") == "complete":
-            if not all(history.exists for history in histories):
-                raise MatchRatingError("Completed match is missing its rating history")
-            events = tuple(RatingEvent(**history.to_dict()) for history in histories)
-            for i, event in enumerate(events):
-                if (
-                    event.uid != result.participant_uids[i]
-                    or event.match_id != result.match_id
-                    or event.instrument != result.instrument
-                    or event.opponent_uid != result.participant_uids[1 - i]
-                    or event.score != result.normalized_scores[i]
-                    or event.opponent_score != result.normalized_scores[1 - i]
-                    or event.reason != result.reason
-                    or (event.outcome == "forfeit") != (event.uid == result.forfeiting_uid)
-                ):
-                    raise MatchRatingError("Match has already been finalized with another result")
-            return events
-        if data.get("state") != "in_progress" or any(history.exists for history in histories):
-            raise MatchRatingError("Only an active, unfinalized match may update ratings")
-        
-        # Only friend matches contribute to head-to-head statistics.
-        friendship_ref = None
-        friendship_snapshot = None
 
+        is_rated = data.get("isRated", True)
+        winner = result.winner_number()
+        winner_uid = None if winner == 0 else result.participant_uids[winner - 1]
+        state = data.get("state")
+        histories = [ref.get(transaction=transaction) for ref in history_refs] if is_rated else []
+
+        # Completed matches return before any writes, including friendship counters.
+        if state == "complete":
+            if is_rated:
+                if not all(history.exists for history in histories):
+                    raise MatchRatingError("Completed match is missing its rating history")
+
+                events = tuple(RatingEvent(**history.to_dict()) for history in histories)
+                for i, event in enumerate(events):
+                    if (
+                        event.uid != result.participant_uids[i]
+                        or event.match_id != result.match_id
+                        or event.instrument != result.instrument
+                        or event.opponent_uid != result.participant_uids[1 - i]
+                        or event.score != result.normalized_scores[i]
+                        or event.opponent_score != result.normalized_scores[1 - i]
+                        or event.reason != result.reason
+                        or (event.outcome == "forfeit") != (event.uid == result.forfeiting_uid)
+                    ):
+                        raise MatchRatingError("Match has already been finalized with another result")
+                return events
+
+            participants = [ref.get(transaction=transaction) for ref in participant_refs]
+            same_scores = all(
+                snapshot.exists
+                and snapshot.to_dict().get("uid") == uid
+                and snapshot.to_dict().get("finalScore") == score
+                for snapshot, uid, score in zip(
+                    participants, result.participant_uids, result.normalized_scores, strict=True
+                )
+            )
+            if (
+                not same_scores
+                or data.get("matchmaking", {}).get("instrument") != result.instrument.value
+                or data.get("winnerUid") != winner_uid
+                or data.get("completionReason") != result.reason
+                or data.get("forfeitingUid") != result.forfeiting_uid
+            ):
+                raise MatchRatingError("Match has already been finalized with another result")
+            return ()
+
+        if state != "in_progress" or any(history.exists for history in histories):
+            raise MatchRatingError("Only an active, unfinalized match may be completed")
+
+        friendship_ref = None
+        friendship_data = None
         if data.get("matchOrigin") == "friend":
             friendship_id = data.get("friendshipId")
-
             if not friendship_id:
                 raise MatchRatingError("Friend match is missing its friendship ID")
 
             friendship_ref = db.collection("friendships").document(friendship_id)
-            friendship_snapshot = friendship_ref.get(transaction=transaction)
-
-            if not friendship_snapshot.exists:
+            friendship = friendship_ref.get(transaction=transaction)
+            if not friendship.exists:
                 raise MatchRatingError("Friendship record does not exist")
 
-            friendship_data = friendship_snapshot.to_dict()
-
-            if {
-                friendship_data.get("uidA"),
-                friendship_data.get("uidB"),
-            } != set(result.participant_uids):
+            friendship_data = friendship.to_dict()
+            if {friendship_data.get("uidA"), friendship_data.get("uidB")} != set(
+                result.participant_uids
+            ):
                 raise MatchRatingError("Friendship participants do not match the match participants")
 
-        scenario = (
-            db.collection("scenarios").document(data["scenarioId"]).get(transaction=transaction)
-        )
+        scenario_ref = db.collection("scenarios").document(data["scenarioId"])
+        scenario = scenario_ref.get(transaction=transaction)
         if not scenario.exists or scenario.to_dict().get("instrument") != result.instrument.value:
             raise MatchRatingError("Result instrument does not match the scenario")
-        stored_ratings = [ref.get(transaction=transaction) for ref in rating_refs]
+
         participants = [ref.get(transaction=transaction) for ref in participant_refs]
-        if not all(snapshot.exists for snapshot in stored_ratings + participants):
-            raise MatchRatingError("Both participants and instrument ratings must exist")
         for uid, participant in zip(result.participant_uids, participants, strict=True):
-            if participant.to_dict().get("uid") != uid:
+            if not participant.exists or participant.to_dict().get("uid") != uid:
                 raise MatchRatingError("Participant identity mismatch")
-        ratings = tuple(SkillRating(**snapshot.to_dict()) for snapshot in stored_ratings)
-        events = calculate_rating_events(result, ratings, at)
-        for i, event in enumerate(events):
-            updated = ratings[i].model_copy(
-                update={
-                    "elo": event.elo_after,
-                    "tier": event.tier_after,
-                    "games_played": event.games_played_after,
-                    "is_provisional": event.is_provisional,
-                    "updated_at": at,
-                }
-            )
-            transaction.set(rating_refs[i], updated.model_dump(by_alias=True))
-            transaction.create(history_refs[i], event.model_dump(by_alias=True))
-            transaction.update(
-                participant_refs[i],
-                {
-                    "outcome": event.outcome,
-                    "finalScore": event.score,
+
+        events = ()
+        if is_rated:
+            stored_ratings = [ref.get(transaction=transaction) for ref in rating_refs]
+            if not all(snapshot.exists for snapshot in stored_ratings):
+                raise MatchRatingError("Both instrument ratings must exist")
+
+            ratings = tuple(SkillRating(**snapshot.to_dict()) for snapshot in stored_ratings)
+            events = calculate_rating_events(result, ratings, at)
+
+            # All Firestore reads are complete by this point.
+            for i, event in enumerate(events):
+                updated = ratings[i].model_copy(
+                    update={
+                        "elo": event.elo_after,
+                        "tier": event.tier_after,
+                        "games_played": event.games_played_after,
+                        "is_provisional": event.is_provisional,
+                        "updated_at": at,
+                    }
+                )
+                transaction.set(rating_refs[i], updated.model_dump(by_alias=True))
+                transaction.create(history_refs[i], event.model_dump(by_alias=True))
+
+        for i, uid in enumerate(result.participant_uids):
+            if uid == result.forfeiting_uid:
+                outcome = "forfeit"
+            elif winner_uid is None:
+                outcome = "draw"
+            else:
+                outcome = "win" if uid == winner_uid else "loss"
+
+            fields = {"outcome": outcome, "finalScore": result.normalized_scores[i]}
+            if is_rated:
+                event = events[i]
+                fields.update({
                     "eloDelta": event.elo_delta,
                     "eloBefore": event.elo_before,
                     "eloAfter": event.elo_after,
-                },
-            )
-        winner = result.winner_number()
-        transaction.update(
-            match_ref,
-            {
-                "state": "complete",
-                "winnerUid": None if winner == 0 else result.participant_uids[winner - 1],
-                "endedAt": at,
-                "completionReason": result.reason,
-                "ratingModelVersion": MODEL_VERSION,
-            },
-        )
+                })
+            transaction.update(participant_refs[i], fields)
 
-        # Update head-to-head statistics for friend matches.
-        if friendship_ref is not None:
-            friendship_data = friendship_snapshot.to_dict()
+        match_fields = {
+            "state": "complete",
+            "winnerUid": winner_uid,
+            "forfeitingUid": result.forfeiting_uid,
+            "endedAt": at,
+            "completionReason": result.reason,
+        }
+        if is_rated:
+            match_fields["ratingModelVersion"] = MODEL_VERSION
+        transaction.update(match_ref, match_fields)
 
-            friendship_updates = {
+        if friendship_ref is not None and friendship_data is not None:
+            updates = {
                 "totalFriendlies": firestore.Increment(1),
                 "matchHistory": firestore.ArrayUnion([result.match_id]),
             }
-
-            winner_uid = (
-                None if winner == 0
-                else result.participant_uids[winner - 1]
-            )
-
             if winner_uid == friendship_data["uidA"]:
-                friendship_updates["uidAWins"] = firestore.Increment(1)
-
+                updates["uidAWins"] = firestore.Increment(1)
             elif winner_uid == friendship_data["uidB"]:
-                friendship_updates["uidBWins"] = firestore.Increment(1)
+                updates["uidBWins"] = firestore.Increment(1)
+            transaction.update(friendship_ref, updates)
 
-            transaction.update(friendship_ref, friendship_updates)
         return events
 
     return commit(db.transaction())

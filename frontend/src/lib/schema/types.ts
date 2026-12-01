@@ -650,6 +650,11 @@ export interface MatchInvitation {
   toScenarioId: string | null
   toScenarioVersionId: string | null
 
+  fromWantsRated?: boolean
+
+  matchOrigin?: "friend" | "community"
+  communityId?: string | null
+
   state: InvitationState
 
   createdAt: Timestamp
@@ -657,30 +662,27 @@ export interface MatchInvitation {
   updatedAt: Timestamp
 }
 
-export interface CreateFriendMatchRequest {
+export interface CreateMatchInvitationRequest {
   toUid: string
   scenarioId: string
   scenarioVersionId: string
+  wantsRated?: boolean
 }
 
-export interface AcceptFriendMatchRequest {
+export interface MatchInvitationActionRequest {
   invitationId: string
+}
+
+export interface AcceptMatchInvitationRequest extends MatchInvitationActionRequest {
   scenarioId: string
   scenarioVersionId: string
+  wantsRated?: boolean
 }
 
-export interface FriendMatchInvitationResponse {
+export interface MatchInvitationResponse {
   invitationId: string
   matchId: string | null
   state: InvitationState
-}
-
-export interface DeclineFriendMatchRequest {
-  invitationId: string
-}
-
-export interface CancelFriendMatchRequest {
-  invitationId: string
 }
 
 /** recordingShares/{shareId} — a run recording the owner chose to publish. */
@@ -770,6 +772,9 @@ export interface SessionSnapshot {
   finalizing: boolean
   completionReason: string | null
   ratingEvents: (Omit<RatingEvent, 'appliedAt'> & { appliedAt: string })[]
+  isRated?: boolean
+  winnerUid?: string | null
+  forfeitingUid?: string | null
 }
 
 export interface SessionEvent {
