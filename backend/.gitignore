@@ -5,3 +5,8 @@ __pycache__/
 .ruff_cache/
 *.egg-info/
 .DS_Store
+# Coverage output
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
