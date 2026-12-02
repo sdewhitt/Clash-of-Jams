@@ -17,6 +17,11 @@ from algs.elo import (
 )
 from app.schemas import ApiModel, Instrument, RankTier, SkillRating
 
+# Both players' sessions can finalize the same match at once. Firestore locks the
+# documents a transaction reads, so the losers of that race queue and retry; the
+# SDK default of 5 attempts is not enough under load.
+FINALIZE_MAX_ATTEMPTS = 15
+
 
 class MatchRatingError(ValueError):
     """An invalid or conflicting authoritative result; transaction stays unchanged."""
@@ -302,4 +307,4 @@ def finalize_match(db, result: FinalMatchResult) -> tuple[RatingEvent, RatingEve
 
         return events
 
-    return commit(db.transaction())
+    return commit(db.transaction(max_attempts=FINALIZE_MAX_ATTEMPTS))
