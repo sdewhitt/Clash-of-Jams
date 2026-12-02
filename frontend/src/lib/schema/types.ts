@@ -94,10 +94,10 @@ export type ModerationTargetType = 'user' | 'scenario' | 'recording'
 export type RelationshipStatus = 'friend' | 'friendOfFriend' | 'none'
 
 export type PendingFriendRow = {
-  profile: SearchProfile;
-  initiatorUid: FriendRequest["initiatorUid"];
-  createdAt: FriendRequest["createdAt"];
-};
+  profile: SearchProfile
+  initiatorUid: FriendRequest['initiatorUid']
+  createdAt: FriendRequest['createdAt']
+}
 
 /* ------------------------------------------------------- primary database */
 
@@ -313,6 +313,47 @@ export interface ScenarioVersionMetadata {
   tags: string[]
 }
 
+/** How the practice view draws the chart: the scrolling note highway, or engraved notation. */
+export const DISPLAY_MODES = ['roll', 'sheet'] as const
+export type DisplayMode = (typeof DISPLAY_MODES)[number]
+
+/** A scenario's custom colors, each a #rrggbb hex. The rest of the palette is derived from them. */
+export interface ScenarioColors {
+  background: string
+  accent: string
+  text: string
+}
+
+/**
+ * The creator's look for a scenario (user stories #31 and #16). Versioned with the chart, so
+ * publishing a new version keeps the theme unless the creator changes it.
+ */
+export interface ScenarioGraphics {
+  /** A scenarios/{scenarioId}/backgrounds document, or null for no background image. */
+  backgroundId: string | null
+  /** Null keeps the player's own app theme. */
+  colors: ScenarioColors | null
+  displayMode: DisplayMode
+}
+
+/**
+ * scenarios/{scenarioId}/backgrounds/{backgroundId} -- one background image, held inline.
+ *
+ * The free tier has no Cloud Storage, so the image is a compressed data URL kept under the
+ * per-document limit. The id is a hash of the image, so versions that keep the same picture
+ * share one document, and the document never changes once written.
+ */
+export interface ScenarioBackground {
+  id: string
+  scenarioId: string
+  ownerUid: string
+  dataUrl: string
+  contentType: string
+  width: number
+  height: number
+  createdAt: Timestamp
+}
+
 export interface ScenarioVersion {
   id: string
   scenarioId: string
@@ -324,6 +365,8 @@ export interface ScenarioVersion {
   mediaAssetIds: string[]
   /** Settings at save time. Absent on versions saved before these were recorded. */
   metadata?: ScenarioVersionMetadata
+  /** The creator's look. Absent on versions saved before graphics existed. */
+  graphics?: ScenarioGraphics
   /** The author's label for this version. The only field an author can change later. */
   name?: string | null
   createdByUid: string
@@ -485,6 +528,25 @@ export interface ScenarioTheme {
   accompanyTheme: string
   themeName: string
   themeUrl: string
+  updatedAt: Timestamp
+}
+
+/**
+ * userSettings/{uid}/scenarioOverrides/{scenarioId} -- one player's own look for a scenario.
+ *
+ * Every field is null when it defers to the creator's choice, so resetting is writing nulls
+ * (or deleting the document). Only the owner reads or writes it; the scenario never changes.
+ */
+export interface ScenarioOverride {
+  uid: string
+  scenarioId: string
+  /** False hides the creator's background image. */
+  showBackground: boolean | null
+  /** True plays with the player's app theme instead of the scenario's colors. */
+  ignoreScenarioColors: boolean | null
+  /** The player's own colors, which win over the creator's. */
+  colors: ScenarioColors | null
+  displayMode: DisplayMode | null
   updatedAt: Timestamp
 }
 
@@ -652,7 +714,7 @@ export interface MatchInvitation {
 
   fromWantsRated?: boolean
 
-  matchOrigin?: "friend" | "community"
+  matchOrigin?: 'friend' | 'community'
   communityId?: string | null
 
   state: InvitationState

@@ -23,6 +23,9 @@ import type {
   ScoreShare,
   Run,
   Scenario,
+  ScenarioBackground,
+  ScenarioGraphics,
+  ScenarioOverride,
   ScenarioReview,
   ScenarioTheme,
   ScenarioVersion,
@@ -92,6 +95,13 @@ export const skillRatingsPath = (uid: string) => `${COLLECTIONS.users}/${uid}/sk
 export const scenarioThemesPath = (uid: string) =>
   `${COLLECTIONS.userSettings}/${uid}/scenarioThemes`
 
+export const scenarioBackgroundsPath = (scenarioId: string) =>
+  `${COLLECTIONS.scenarios}/${scenarioId}/backgrounds`
+
+/** A player's own look for scenarios; the document id is the scenario id. */
+export const scenarioOverridesPath = (uid: string) =>
+  `${COLLECTIONS.userSettings}/${uid}/scenarioOverrides`
+
 export const ratingHistoryPath = (uid: string, instrument: Instrument) =>
   skillRatingsPath(uid) + '/' + instrument + '/history'
 
@@ -140,6 +150,13 @@ export const STARTING_ELO = 400
 
 /** Matches played before a rating stops being provisional. */
 export const PROVISIONAL_MATCHES = 10
+
+/** What a version saved before graphics existed plays with: no image, app colors, key roll. */
+export const DEFAULT_GRAPHICS: ScenarioGraphics = {
+  backgroundId: null,
+  colors: null,
+  displayMode: 'roll',
+}
 
 /** The "new document" state for the scenario editor: 120bpm, 4/4, no notes. */
 export function emptyChart(instrument: Instrument): NoteChart {
@@ -313,6 +330,7 @@ export function newScenarioVersion(args: {
   scoringRules?: ScoringRules
   mediaAssetIds?: string[]
   metadata?: ScenarioVersionMetadata
+  graphics?: ScenarioGraphics
 }): WithFieldValue<ScenarioVersion> {
   return {
     id: args.id,
@@ -325,6 +343,34 @@ export function newScenarioVersion(args: {
     createdByUid: args.createdByUid,
     createdAt: serverTimestamp(),
     ...(args.metadata ? { metadata: args.metadata } : {}),
+    ...(args.graphics ? { graphics: args.graphics } : {}),
+  }
+}
+
+export function newScenarioBackground(args: {
+  id: string
+  scenarioId: string
+  ownerUid: string
+  dataUrl: string
+  contentType: string
+  width: number
+  height: number
+}): WithFieldValue<ScenarioBackground> {
+  return { ...args, createdAt: serverTimestamp() }
+}
+
+export function newScenarioOverride(args: {
+  uid: string
+  scenarioId: string
+}): WithFieldValue<ScenarioOverride> {
+  return {
+    uid: args.uid,
+    scenarioId: args.scenarioId,
+    showBackground: null,
+    ignoreScenarioColors: null,
+    colors: null,
+    displayMode: null,
+    updatedAt: serverTimestamp(),
   }
 }
 

@@ -146,8 +146,9 @@ service cloud.firestore {
       return d.keys().hasAll(['id', 'scenarioId', 'versionNumber', 'chart', 'scoringRules',
             'durationMs', 'mediaAssetIds', 'createdByUid', 'createdAt'])
         && d.keys().hasOnly(['id', 'scenarioId', 'versionNumber', 'chart', 'scoringRules',
-            'durationMs', 'mediaAssetIds', 'createdByUid', 'createdAt', 'metadata'])
+            'durationMs', 'mediaAssetIds', 'createdByUid', 'createdAt', 'metadata', 'graphics'])
         && d.get('metadata', {}) is map
+        && (!('graphics' in d) || isValidGraphics(d.graphics))
         && d.id == versionId
         && d.scenarioId == scenarioId
         && d.versionNumber is int && d.versionNumber >= 1
@@ -157,6 +158,54 @@ service cloud.firestore {
         && d.mediaAssetIds is list
         && d.createdByUid is string
         && d.createdAt is timestamp;
+    }
+
+    function isHexColor(v) {
+      return v is string && v.matches('#[0-9a-fA-F]{6}');
+    }
+
+    function isValidColorsOrNull(v) {
+      return v == null
+        || (v is map && hasExactly(v, ['background', 'accent', 'text'])
+            && isHexColor(v.background) && isHexColor(v.accent) && isHexColor(v.text));
+    }
+
+    // ScenarioGraphics: the creator's look, saved on each version (stories #31 and #16).
+    function isValidGraphics(g) {
+      return g is map
+        && hasExactly(g, ['backgroundId', 'colors', 'displayMode'])
+        && isStringOrNull(g.backgroundId)
+        && isValidColorsOrNull(g.colors)
+        && g.displayMode in ['roll', 'sheet'];
+    }
+
+    // ScenarioBackground: an inline image, capped to fit one document. Mirrors
+    // BACKGROUND_MAX_DATA_URL in frontend/src/lib/scenarios/graphics.ts.
+    function isValidBackground(d, scenarioId, backgroundId) {
+      return hasExactly(d, ['id', 'scenarioId', 'ownerUid', 'dataUrl', 'contentType', 'width',
+            'height', 'createdAt'])
+        && d.id == backgroundId
+        && d.scenarioId == scenarioId
+        && d.dataUrl is string
+        && d.dataUrl.size() <= 700000
+        && d.dataUrl.matches('data:image/(png|jpeg|webp);base64,.+')
+        && d.contentType in ['image/png', 'image/jpeg', 'image/webp']
+        && d.width is int && d.width > 0
+        && d.height is int && d.height > 0
+        && stampedNow(d.createdAt);
+    }
+
+    // ScenarioOverride: one player's look for one scenario; null defers to the creator.
+    function isValidScenarioOverride(d, uid, scenarioId) {
+      return hasExactly(d, ['uid', 'scenarioId', 'showBackground', 'ignoreScenarioColors',
+            'colors', 'displayMode', 'updatedAt'])
+        && d.uid == uid
+        && d.scenarioId == scenarioId
+        && (d.showBackground == null || d.showBackground is bool)
+        && (d.ignoreScenarioColors == null || d.ignoreScenarioColors is bool)
+        && isValidColorsOrNull(d.colors)
+        && (d.displayMode == null || d.displayMode in ['roll', 'sheet'])
+        && d.updatedAt is timestamp;
     }
 
     function isValidRun(d, runId) {
@@ -266,6 +315,12 @@ service cloud.firestore {
       match /scenarioThemes/{themeName} {
         allow read, create, update, delete: if isSelf(uid);
       }
+
+      match /scenarioOverrides/{scenarioId} {
+        allow read, delete: if isSelf(uid);
+        allow create, update: if isSelf(uid)
+          && isValidScenarioOverride(request.resource.data, uid, scenarioId);
+      }
     }
 
     match /userPreferences/{uid} {
@@ -317,6 +372,20 @@ service cloud.firestore {
           && (get(/databases/$(database)/documents/scenarios/$(scenarioId)).data.visibility != 'private'
               || isSelf(scenarioAuthor(scenarioId)) || isAdmin());
         allow write: if false;
+      }
+
+      // Background images, shared by every version that keeps the same picture. Keyed by
+      // a hash of the image and never rewritten; only the author adds or removes them.
+      match /backgrounds/{backgroundId} {
+        allow read: if get(/databases/$(database)/documents/scenarios/$(scenarioId)).data.visibility != 'private'
+          || isSelf(scenarioAuthor(scenarioId))
+          || isAdmin();
+        // getAfter, as for versions: a new scenario's first background shares its batch.
+        allow create: if isSelf(getAfter(/databases/$(database)/documents/scenarios/$(scenarioId)).data.authorUid)
+          && isSelf(request.resource.data.ownerUid)
+          && isValidBackground(request.resource.data, scenarioId, backgroundId);
+        allow update: if false;
+        allow delete: if isAdmin() || isSelf(resource.data.ownerUid);
       }
 
       match /versions/{versionId} {

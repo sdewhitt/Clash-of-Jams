@@ -1,8 +1,8 @@
 /**
  * The editor's main panel: the note grid, with everything else behind a toolbar.
  *
- * The piano roll is the page. Metadata, tempo, file import/export and MIDI
- * recording each sit in a drawer that a toolbar button opens, so they are a
+ * The piano roll is the page. Metadata, tempo, graphics, file import/export and
+ * MIDI recording each sit in a drawer that a toolbar button opens, so they are a
  * click away without crowding the grid.
  *
  * It holds the draft for the whole editing session. With no scenarioId it
@@ -53,6 +53,7 @@ import {
   writeRecoverableDraft,
 } from '@/pages/scenario_editor/draftRecovery'
 import type { RecoverableDraft } from '@/pages/scenario_editor/draftRecovery'
+import { GraphicsPanel } from '@/pages/scenario_editor/GraphicsPanel'
 import { MidiRecordPanel } from '@/pages/scenario_editor/MidiRecordPanel'
 import { PlayTest } from '@/pages/scenario_editor/PlayTest'
 
@@ -74,6 +75,7 @@ const TIME_SIG_DENOMINATORS = [2, 4, 8, 16]
 const DRAWERS = [
   { id: 'details', label: 'Details' },
   { id: 'tempo', label: 'Tempo & Key' },
+  { id: 'graphics', label: 'Graphics' },
   { id: 'file', label: 'File' },
   { id: 'record', label: 'Record' },
 ] as const
@@ -208,9 +210,9 @@ export function EditorPanel({ scenarioId, onSaved, onStartNew }: EditorPanelProp
     // Guards against an older load resolving after a newer one.
     let cancelled = false
     loadScenario(scenarioId)
-      .then(({ scenario, version }) => {
+      .then(({ scenario, version, background }) => {
         if (cancelled) return
-        const loaded = draftFromDocuments(scenario, version)
+        const loaded = draftFromDocuments(scenario, version, background)
         setDraft(loaded)
         setBaseline(loaded)
         setBaseVersionId(scenario.currentVersionId)
@@ -690,6 +692,12 @@ export function EditorPanel({ scenarioId, onSaved, onStartNew }: EditorPanelProp
                 </select>
               </div>
             </div>
+          </Drawer>
+        )}
+
+        {drawer === 'graphics' && (
+          <Drawer id={drawerId('graphics')} label="Graphics" onClose={() => setDrawer(null)}>
+            <GraphicsPanel draft={draft} onChange={edit} />
           </Drawer>
         )}
 
