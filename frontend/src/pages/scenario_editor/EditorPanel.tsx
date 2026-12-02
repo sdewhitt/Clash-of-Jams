@@ -29,6 +29,8 @@ import { MIDI_ACCEPT, chartToMidi, midiTrackImport, readMidiUpload } from '@/lib
 import type { MidiFile, MidiImport } from '@/lib/import/midiFile'
 import type { MusicXmlImport } from '@/lib/import/musicxml'
 import { MUSICXML_ACCEPT, importMusicXmlFile } from '@/lib/import/musicxmlFile'
+import { flaggedIndices } from '@/lib/import/sheetImage'
+import type { SheetImport } from '@/lib/import/sheetImage'
 import { STEP_NAMES, clampFifths, spellPitch } from '@/lib/notation/spelling'
 import { ScenarioConflictError, loadScenario, saveScenarioDraft } from '@/lib/scenarios/store'
 import { INSTRUMENTS, VISIBILITIES } from '@/lib/schema/types'
@@ -56,6 +58,7 @@ import type { RecoverableDraft } from '@/pages/scenario_editor/draftRecovery'
 import { GraphicsPanel } from '@/pages/scenario_editor/GraphicsPanel'
 import { MidiRecordPanel } from '@/pages/scenario_editor/MidiRecordPanel'
 import { PlayTest } from '@/pages/scenario_editor/PlayTest'
+import { SheetImportDialog } from '@/pages/scenario_editor/SheetImportDialog'
 
 const FIELD_CLASS =
   'w-full rounded-lg border-2 border-base-middle bg-base-end px-3 py-2 text-ink ' +
@@ -185,6 +188,19 @@ export function EditorPanel({ scenarioId, onSaved, onStartNew }: EditorPanelProp
   const [pendingMidi, setPendingMidi] = useState<{ file: MidiFile; fileName: string } | null>(null)
   // A MIDI take in progress, drawn over the chart until it is committed.
   const [take, setTake] = useState<{ notes: NoteInput[]; replace: boolean } | null>(null)
+  const [sheetImporting, setSheetImporting] = useState(false)
+  // Notes a sheet music import was unsure of, by pitch and onset (see lib/import/sheetImage).
+  const [flagged, setFlagged] = useState<ReadonlySet<string>>(() => new Set())
+  // The uploaded page, shown beside the chart for comparison until the author hides it.
+  const [source, setSource] = useState<{ url: string; name: string; pdf: boolean } | null>(null)
+
+  // The page is held as an object URL, released when it is replaced or the panel goes.
+  useEffect(
+    () => () => {
+      if (source) URL.revokeObjectURL(source.url)
+    },
+    [source],
+  )
 
   // Resetting during render is React's own answer to "the prop changed, drop
   // the state derived from it"; an effect would paint the old scenario first.
@@ -200,6 +216,8 @@ export function EditorPanel({ scenarioId, onSaved, onStartNew }: EditorPanelProp
       setRecoverable(null)
       setPlayTesting(false)
       setPendingMidi(null)
+      setFlagged(new Set())
+      setSource(null)
       setStatus(scenarioId ? { kind: 'loading' } : { kind: 'idle' })
     }
   }
@@ -337,9 +355,29 @@ export function EditorPanel({ scenarioId, onSaved, onStartNew }: EditorPanelProp
 
   function applyImport(imported: MusicXmlImport | MidiImport, fileName: string) {
     setDraft(withImportedScore(draft, imported))
+    setFlagged(new Set())
     setStatus({
       kind: 'imported',
       fileName,
+      notes: noteCount(imported.chart),
+      warnings: imported.warnings,
+    })
+  }
+
+  /** A read sheet music image opens as an unsaved draft, with its page alongside. */
+  function handleSheetImported(file: File, imported: SheetImport) {
+    setSheetImporting(false)
+    if (!confirmReplace()) return
+    setDraft(withImportedScore(draft, { title: null, instrument: null, chart: imported.chart }))
+    setFlagged(imported.flagged)
+    setSource({
+      url: URL.createObjectURL(file),
+      name: file.name,
+      pdf: file.name.toLowerCase().endsWith('.pdf'),
+    })
+    setStatus({
+      kind: 'imported',
+      fileName: file.name,
       notes: noteCount(imported.chart),
       warnings: imported.warnings,
     })
@@ -402,6 +440,10 @@ export function EditorPanel({ scenarioId, onSaved, onStartNew }: EditorPanelProp
     ? addNotes(draft.chart, partId, take.notes, { replace: take.replace })
     : draft.chart
   const notes = noteCount(draft.chart)
+  const flaggedHere = flaggedIndices(
+    draft.chart.parts.find((part) => part.partId === partId)?.notes ?? [],
+    flagged,
+  )
   const unchanged = useMemo(() => draftsEqual(draft, baseline), [draft, baseline])
   const canSave =
     Boolean(user) && draft.title.trim().length > 0 && status.kind !== 'saving' && !unchanged
@@ -718,6 +760,9 @@ export function EditorPanel({ scenarioId, onSaved, onStartNew }: EditorPanelProp
               >
                 Import MIDI
               </button>
+              <button type="button" onClick={() => setSheetImporting(true)} className={TOOL_CLASS}>
+                Import Sheet Music
+              </button>
               <button
                 type="button"
                 onClick={handleExport}
@@ -791,22 +836,68 @@ export function EditorPanel({ scenarioId, onSaved, onStartNew }: EditorPanelProp
         ))}
       </div>
 
-      {view === 'sheet' ? (
-        <SheetMusic
-          chart={shownChart}
-          partId={partId}
-          instrument={draft.instrument}
-          readOnly={take !== null}
-          onChange={(chart) => edit({ ...draft, chart })}
-        />
-      ) : (
-        <PianoRoll
-          chart={shownChart}
-          partId={partId}
-          readOnly={take !== null}
-          onChange={(chart) => edit({ ...draft, chart })}
-        />
+      {flaggedHere.size > 0 && (
+        <p role="status" className="text-sm text-muted">
+          {flaggedHere.size} {flaggedHere.size === 1 ? 'note is' : 'notes are'} outlined with dashes
+          because the import was unsure of {flaggedHere.size === 1 ? 'it' : 'them'}. Check{' '}
+          {flaggedHere.size === 1 ? 'it' : 'them'} against the original before saving.
+        </p>
       )}
+
+      <div className={source ? 'grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]' : ''}>
+        <div className="min-w-0">
+          {view === 'sheet' ? (
+            <SheetMusic
+              chart={shownChart}
+              partId={partId}
+              instrument={draft.instrument}
+              readOnly={take !== null}
+              flagged={flaggedHere}
+              onChange={(chart) => edit({ ...draft, chart })}
+            />
+          ) : (
+            <PianoRoll
+              chart={shownChart}
+              partId={partId}
+              readOnly={take !== null}
+              flagged={flaggedHere}
+              onChange={(chart) => edit({ ...draft, chart })}
+            />
+          )}
+        </div>
+
+        {source && (
+          <section
+            aria-label="Original sheet music"
+            className="flex min-w-0 flex-col gap-2 rounded-xl border-2 border-base-middle
+              bg-base-start p-3"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="truncate text-sm font-bold text-ink">Original: {source.name}</h3>
+              <button
+                type="button"
+                onClick={() => setSource(null)}
+                className="rounded-lg px-2 text-sm font-bold text-muted hover:text-ink"
+              >
+                Hide
+              </button>
+            </div>
+            {source.pdf ? (
+              <iframe
+                title={`Original sheet music, ${source.name}`}
+                src={source.url}
+                className="h-[32rem] w-full rounded-lg bg-base-end"
+              />
+            ) : (
+              <img
+                src={source.url}
+                alt={`Original sheet music, ${source.name}`}
+                className="max-h-[32rem] w-full rounded-lg bg-base-end object-contain"
+              />
+            )}
+          </section>
+        )}
+      </div>
 
       <p className="text-sm text-muted">
         {notes} {notes === 1 ? 'note' : 'notes'} &middot; {tempo.bpm} BPM &middot;{' '}
@@ -820,6 +911,13 @@ export function EditorPanel({ scenarioId, onSaved, onStartNew }: EditorPanelProp
           tracks={pendingMidi.file.tracks}
           onPick={handleTrackChosen}
           onCancel={() => setPendingMidi(null)}
+        />
+      )}
+
+      {sheetImporting && (
+        <SheetImportDialog
+          onImported={handleSheetImported}
+          onClose={() => setSheetImporting(false)}
         />
       )}
 

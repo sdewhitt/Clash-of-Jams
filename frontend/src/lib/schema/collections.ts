@@ -761,6 +761,9 @@ export function newImportJob(args: {
   ownerUid: string
   source: ImportJob['source']
   sourceAssetId: string
+  fileName?: string
+  attempt?: number
+  retryOf?: string | null
 }): WithFieldValue<ImportJob> {
   return {
     id: args.id,
@@ -772,6 +775,11 @@ export function newImportJob(args: {
     error: null,
     createdAt: serverTimestamp(),
     completedAt: null,
+    fileName: args.fileName ?? '',
+    attempt: args.attempt ?? 1,
+    retryOf: args.retryOf ?? null,
+    progress: 0,
+    result: null,
   }
 }
 

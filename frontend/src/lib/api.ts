@@ -30,7 +30,8 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
   if (user) {
     headers.set('Authorization', `Bearer ${await user.getIdToken()}`)
   }
-  if (init.body !== undefined && !headers.has('Content-Type')) {
+  // A FormData body sets its own multipart Content-Type, boundary included.
+  if (init.body !== undefined && !(init.body instanceof FormData) && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json')
   }
 

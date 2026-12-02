@@ -64,7 +64,7 @@ export type MediaKind = (typeof MEDIA_KINDS)[number]
 export const IMPORT_SOURCES = ['midi', 'musicxml', 'sheet_image'] as const
 export type ImportSource = (typeof IMPORT_SOURCES)[number]
 
-export const JOB_STATES = ['queued', 'running', 'succeeded', 'failed'] as const
+export const JOB_STATES = ['queued', 'running', 'succeeded', 'failed', 'cancelled'] as const
 export type JobState = (typeof JOB_STATES)[number]
 
 export const REPORT_STATES = ['open', 'reviewing', 'resolved', 'dismissed'] as const
@@ -783,6 +783,7 @@ export interface ImportJob {
   id: string
   ownerUid: string
   source: ImportSource
+  /** A MediaAsset id, or '' when the file was sent straight to the parser and never stored. */
   sourceAssetId: string
   state: JobState
   /** Set once the job produces a draft scenario. */
@@ -790,6 +791,26 @@ export interface ImportJob {
   error: string | null
   createdAt: Timestamp
   completedAt: Timestamp | null
+  /** The uploaded file's name, for the progress and error messages. */
+  fileName?: string
+  /** 1 for a first try; a retry is a new job with the next number. */
+  attempt?: number
+  /** The job this one retries, or null. */
+  retryOf?: string | null
+  /** 0-1, written by the worker as pages are processed. */
+  progress?: number
+  /** What a sheet_image job read off the page, once it succeeds. */
+  result?: SheetImportResult | null
+}
+
+/** A sheet_image import's output: a chart for the editor to open as an unsaved draft. */
+export interface SheetImportResult {
+  chart: NoteChart
+  /** Indices into the chart's first part of notes the parser was unsure of. */
+  flaggedNoteIndices: number[]
+  /** Fallbacks taken and anything else worth telling the author. */
+  warnings: string[]
+  pageCount: number
 }
 
 /** _schema/meta — written by the init script so runs are traceable. */

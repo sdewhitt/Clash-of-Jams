@@ -155,6 +155,8 @@ interface SheetMusicProps {
   display?: boolean
   /** The beat being played, read every frame to draw a playhead; null hides it. */
   getPlayheadBeat?: () => number | null
+  /** Note indices to highlight, e.g. ones an image import was unsure of. */
+  flagged?: ReadonlySet<number>
 }
 
 export function SheetMusic({
@@ -165,6 +167,7 @@ export function SheetMusic({
   readOnly: readOnlyProp = false,
   display = false,
   getPlayheadBeat,
+  flagged,
 }: SheetMusicProps) {
   const readOnly = readOnlyProp || display
   const onChange = (next: NoteChart) => {
@@ -631,6 +634,7 @@ export function SheetMusic({
                     clef={layout.clef}
                     stem={stems.get(placed.event)!}
                     selected={selected}
+                    flagged={flagged}
                     onNotePointerDown={handleNotePointerDown}
                     onNoteDelete={(index) => !readOnly && deleteNote(index)}
                   />
@@ -812,6 +816,7 @@ function Chord({
   clef,
   stem,
   selected,
+  flagged,
   onNotePointerDown,
   onNoteDelete,
 }: {
@@ -820,6 +825,7 @@ function Chord({
   clef: ClefKind
   stem: Stem
   selected: number | null
+  flagged?: ReadonlySet<number>
   onNotePointerDown: (event: ReactPointerEvent<SVGGElement>, index: number) => void
   onNoteDelete: (index: number) => void
 }) {
@@ -883,8 +889,11 @@ function Chord({
         const headX = x + offsets[i]
         const headY = y(positions[i])
         const isSelected = note.noteIndex === selected
+        const isFlagged = flagged?.has(note.noteIndex) ?? false
         const color = isSelected ? 'var(--color-accent-start)' : 'currentColor'
-        const label = `${spelledName(note.spelled)} at beat ${round(event.startTick / TICKS_PER_BEAT)}`
+        const label =
+          `${spelledName(note.spelled)} at beat ${round(event.startTick / TICKS_PER_BEAT)}` +
+          (isFlagged ? ', flagged for checking' : '')
         const continuation = note.tieEnd
         return (
           <g
@@ -909,6 +918,19 @@ function Chord({
               height={HEAD_RY * 2 + 4}
               fill="transparent"
             />
+            {isFlagged && (
+              <ellipse
+                data-testid="flagged-note"
+                cx={headX}
+                cy={headY}
+                rx={HEAD_RX + 5}
+                ry={HEAD_RY + 5}
+                fill="none"
+                stroke="var(--color-contrast-middle)"
+                strokeWidth={2}
+                strokeDasharray="3 2"
+              />
+            )}
             <Notehead type={event.type} x={headX} y={headY} color={color} />
             {note.accidental && (
               <text

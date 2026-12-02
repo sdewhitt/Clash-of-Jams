@@ -25,6 +25,7 @@ from app.routers import (
     account,
     health,
     history,
+    imports,
     leaderboards,
     matchmaking,
     multiplayer,
@@ -166,6 +167,7 @@ def create_app() -> FastAPI:
     app.include_router(multiplayer.router, prefix=settings.api_prefix)
     app.include_router(history.router, prefix=settings.api_prefix)
     app.include_router(playlists.router, prefix=settings.api_prefix)
+    app.include_router(imports.router, prefix=settings.api_prefix)
     
     return app
 

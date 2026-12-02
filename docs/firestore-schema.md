@@ -95,7 +95,7 @@ they do, the leaderboard and browse queries fail with a "needs an index" error.
 | `matchInvitations/{invitationId}`         | `MatchInvitation`     |                                           |
 | `recordingShares/{shareId}`               | `RecordingShare`      |                                           |
 | `scoreShares/{shareId}`                   | `ScoreShare`          | A run's result, sent to friends.          |
-| `importJobs/{jobId}`                      | `ImportJob`           | MIDI, MusicXML and sheet-image ingestion. |
+| `importJobs/{jobId}`                      | `ImportJob`           | MIDI, MusicXML and sheet-image ingestion. Sheet-image jobs are server-written; the result chart is embedded. |
 
 `_schema/meta` holds the schema version and the collection list the script last
 wrote. It is bookkeeping, not application data.
@@ -158,6 +158,11 @@ Storage, so it is a compressed data URL, and keying it by a hash of its content 
 version that keeps the picture share one immutable document. A player's own choices go in
 `userSettings/{uid}/scenarioOverrides/{scenarioId}` and never touch the scenario; an
 accessibility app theme sets scenario colors aside unless the player opts back in.
+
+**Imports never publish.** A sheet-image `ImportJob` is created and advanced by the API
+(`/api/v1/imports`), which reads the upload without storing it and writes the parsed chart
+into the job's `result`. The editor opens that as an unsaved draft; only the author's own
+save writes a scenario. A retry is a new job with the next `attempt` and a `retryOf` link.
 
 ## How the invariants are enforced
 
