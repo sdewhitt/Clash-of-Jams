@@ -2,9 +2,9 @@
 
 from datetime import UTC, datetime
 
-from firebase_admin import firestore
 from google.cloud.firestore_v1.base_query import FieldFilter
 
+from app.firebase import transactional
 from app.services.matchmaking_store import MatchmakingError
 from app.services.skill_ratings import FinalMatchResult, RatingEvent, finalize_match
 
@@ -78,7 +78,7 @@ class FirestoreSessionStore:
     def start(self, match_id: str, started_at_ms: float, duration_ms: int, owner: str):
         ref = self.db.collection("matches").document(match_id)
 
-        @firestore.transactional
+        @transactional
         def commit(transaction):
             match = ref.get(transaction=transaction)
             if not match.exists or match.to_dict().get("state") != "lobby":
@@ -103,7 +103,7 @@ class FirestoreSessionStore:
     def abandon(self, match_id: str, reason: str):
         ref = self.db.collection("matches").document(match_id)
 
-        @firestore.transactional
+        @transactional
         def commit(transaction):
             match = ref.get(transaction=transaction)
             if match.exists and match.to_dict().get("state") in ("lobby", "in_progress"):
