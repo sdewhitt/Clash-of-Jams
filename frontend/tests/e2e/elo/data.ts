@@ -9,7 +9,7 @@ import {
   ratingHistoryPath,
   skillRatingsPath,
 } from '../../../src/lib/schema/collections.js'
-import type { Instrument } from '../../../src/lib/schema/types.js'
+import type { GameMatch, Instrument } from '../../../src/lib/schema/types.js'
 import type { TestData, TestPlayer } from '../support/data.js'
 import { TEST_ENV } from '../support/environment.js'
 
@@ -31,27 +31,49 @@ export async function prepareResult(
 ) {
   const matchId = data.id('match')
   const scenarioId = data.id('scenario')
+  const scenarioTitle = 'Synthetic UI result fixture'
+  const matchmaking: NonNullable<GameMatch['matchmaking']> = {
+    policyVersion: 'e2e',
+    instrument,
+    scenarioTitle,
+    ratingGap: 0,
+    isRematch: false,
+    scenarioDifficulty: 1,
+    difficultySource: 'author',
+    scenarioTargetElo: 400,
+    players: [player, opponent].map(({ uid }, index) => ({
+      uid,
+      opponentUid: index === 0 ? opponent.uid : player.uid,
+      elo: 400,
+      isProvisional: true,
+      waitSeconds: 0,
+      ratingWindow: 100,
+    })),
+  }
   await data.seed([
     [
       'scenarios/' + scenarioId,
       newScenario({
         id: scenarioId,
         authorUid: player.uid,
-        title: 'Synthetic UI result fixture',
+        title: scenarioTitle,
         instrument,
       }),
     ],
     [
       'matches/' + matchId,
-      newMatch({
-        id: matchId,
-        mode: 'versus_1v1',
-        state: 'in_progress',
-        scenarioId,
-        scenarioVersionId: data.id('version'),
-        hostUid: player.uid,
-        participantUids: [player.uid, opponent.uid],
-      }),
+      {
+        ...newMatch({
+          id: matchId,
+          mode: 'versus_1v1',
+          state: 'in_progress',
+          scenarioId,
+          scenarioVersionId: data.id('version'),
+          hostUid: player.uid,
+          participantUids: [player.uid, opponent.uid],
+        }),
+        matchmaking,
+      },
     ],
     ...[player, opponent].map(
       ({ uid }) =>

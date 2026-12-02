@@ -1,19 +1,23 @@
-import { doc, serverTimestamp, updateDoc, getDoc, deleteDoc, runTransaction, arrayRemove, } from 'firebase/firestore';
+import { doc, serverTimestamp, updateDoc, getDoc, deleteDoc, arrayRemove, runTransaction, } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import type { PublicProfile, UserSettings, UserStatus } from '@/lib/schema/types';
 import { COLLECTIONS } from '@/lib/schema/collections';
 import { DEFAULT_APPEARANCE, publicAppearance } from '@/lib/profile/profileAppearance';
 
-export async function getPublicProfile(uid: string): Promise<PublicProfile> {
+/** Resolves to null when the profile is private: making a profile private deletes its public document. */
+export async function findPublicProfile(uid: string): Promise<PublicProfile | null> {
     // Read by id, not by query: the rules grant userProfile/{uid} to its owner by document id, which a collection query can't be shown to satisfy.
     const snapshot = await getDoc(doc(db, COLLECTIONS.publicProfile, uid));
-    if (!snapshot.exists()) {
+    return snapshot.exists() ? { ...snapshot.data() } as PublicProfile : null;
+}
+
+export async function getPublicProfile(uid: string): Promise<PublicProfile> {
+    const profile = await findPublicProfile(uid);
+    if (!profile) {
         throw new Error("No public profile found for this user.");
     }
 
-    return {
-        ...snapshot.data(),
-    } as PublicProfile;
+    return profile;
 }
 
 export async function updatePublicProfile( uid: string, savedUsername: string, publicToggle: boolean, bio: boolean, savedBio: string, instrument: boolean, savedInstrument: string, genres: boolean, savedGenres: string[], elos: string[], acceptingFriends: boolean, avatarUrl: string, publicHistory: boolean ) {
@@ -68,7 +72,7 @@ export async function updatePublicProfile( uid: string, savedUsername: string, p
                 })
             );
 
-            await updateDoc(userRef, { friends: [], communities: [] });
+            await updateDoc(userRef, { isProfilePublic: false, friends: [], communities: [] });
         }
 
         await deleteDoc(docRef);
@@ -79,6 +83,8 @@ export async function updatePublicProfile( uid: string, savedUsername: string, p
         const snapshot = await transaction.get(docRef);
         const settings = await transaction.get(doc(db, COLLECTIONS.userSettings, uid));
         const appearance = (settings.data() as UserSettings | undefined)?.profileAppearance ?? DEFAULT_APPEARANCE;
+
+        transaction.update(userRef, {isProfilePublic: publicToggle})
 
         transaction.set(docRef, {
             ...(snapshot.exists() ? {} : { friends: [], communities: [] }),
@@ -103,14 +109,9 @@ export async function updateAcceptingFriends( uid: string, accepting: boolean ) 
     const userRef = doc(db, "userSettings", uid);
     const publicRef = doc(db, "publicProfile", uid);
 
-    await updateDoc(publicRef, {
-        acceptingFriends: accepting,
-        updatedAt: serverTimestamp(),
-    });
-
-    await updateDoc(userRef, {
-        acceptingFriends: accepting,
-        updatedAt: serverTimestamp(),
+    await runTransaction(db, async (transaction) => {
+        transaction.update(userRef, {acceptingFriends: accepting, updatedAt: serverTimestamp(),});
+        transaction.update(publicRef, {acceptingFriends: accepting, updatedAt: serverTimestamp(),});
     });
 }
 
@@ -119,14 +120,12 @@ export async function updateEloPublicity( uid: string, elos: string[] ) {
     const userRef = doc(db, "userSettings", uid);
     const publicRef = doc(db, "publicProfile", uid);
 
-    await updateDoc(publicRef, {
-        elos: elos,
-        updatedAt: serverTimestamp(),
-    });
-
-    await updateDoc(userRef, {
-        publicElos: elos,
-        updatedAt: serverTimestamp(),
+    await runTransaction(db, async (transaction) => {
+        const docSnap = await transaction.get(publicRef);
+        transaction.update(userRef, {publicElos: elos, updatedAt: serverTimestamp(),});
+        if (docSnap.exists()) {
+            transaction.update(publicRef, {elos: elos, updatedAt: serverTimestamp(),});
+        }
     });
 }
 
@@ -144,7 +143,5 @@ export async function getUserStatus( uid: string): Promise<UserStatus> {
 export async function updateDoNotDistrub( uid: string, dnd: boolean ) {
     const userRef = doc(db, "userStatus", uid);
 
-    await updateDoc(userRef, {
-        dnd: dnd,
-    });
+    await updateDoc(userRef, { dnd: dnd, });
 }

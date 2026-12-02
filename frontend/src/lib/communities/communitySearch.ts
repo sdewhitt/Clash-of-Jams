@@ -1,6 +1,7 @@
 import { collection, doc, endAt, getDoc, getDocs, limit, orderBy, query, startAt, where, type QueryConstraint, } from "firebase/firestore";
 import { db } from "@/lib/firebase";
-import type { Community, } from "@/lib/schema/types";
+import { type Community, } from "@/lib/schema/types";
+import { COLLECTIONS } from "@/lib/schema/collections";
 
 export async function searchCommunities( activeUid: string, queryName: string, limitOverride: boolean): Promise<Community[]> {
     const term = queryName.trim().toLowerCase();
@@ -19,6 +20,12 @@ export async function searchCommunities( activeUid: string, queryName: string, l
     const constraints: QueryConstraint[] = [
         limit(30),
     ];
+
+    const userCommunities = activeProfileSnap.data().communities
+
+    if (userCommunities.length > 0) {
+        constraints.push(where("__name__", "not-in", userCommunities))
+    }
 
     if (!limitOverride) {
         constraints.push(orderBy('usernameLower'));
@@ -40,18 +47,33 @@ export async function searchCommunities( activeUid: string, queryName: string, l
 }
 
 export async function getMyCommunities( communityIds: string[] ): Promise<Community[]> {
-    const uniqueCommunityIds = [...new Set(communityIds)];
-
-    if (uniqueCommunityIds.length === 0) {
+    if (communityIds.length === 0) {
         return [];
     }
 
     const communitiesRef = collection(db, "communities");
-    const communitiesQuery = query( communitiesRef, where("__name__", "in", uniqueCommunityIds));
+    const communitiesQuery = query(communitiesRef, where("__name__", "in", communityIds));
     const snapshot = await getDocs(communitiesQuery);
 
     return snapshot.docs.map(doc => ({
         ...doc.data(),
         id: doc.id
     })) as Community[];
+}
+
+export async function getCommunityInformation( communityId: string ): Promise<Community | null> {
+    const communityRef = doc(db, COLLECTIONS.communities, communityId);
+
+    const communitySnap = await getDoc(communityRef)
+
+    if (!communitySnap.exists()) {
+        return null;
+    }
+
+    const community = {
+        id: communitySnap.id,
+        ...communitySnap.data(),
+    } as Community;
+
+    return community;
 }

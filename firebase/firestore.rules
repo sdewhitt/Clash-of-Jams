@@ -32,6 +32,12 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['admin', 'moderator'];
     }
 
+    function canPostAnnouncement(communityId, memberUid) {
+      return signedIn()
+        && exists(/databases/$(database)/documents/communities/$(communityId))
+        && get(/databases/$(database)/documents/communities/$(communityId)/members/$(memberUid)).data.role in ['owner', 'moderator'];
+    }
+
     function pairId(uidOne, uidTwo) {
       return uidOne < uidTwo
         ? uidOne + '_' + uidTwo
@@ -197,7 +203,7 @@ service cloud.firestore {
         && (
             isAdmin()
             || changed('friends')
-            || changed('commnuities')
+            || changed('communities')
             || (
                 isSelf(uid)
                 && unchanged('role')
@@ -396,7 +402,8 @@ service cloud.firestore {
         && request.resource.data.initiatorUid == request.auth.uid
         && request.resource.data.status == 'pending';
 
-      allow list: if isFriendRequestParticipant(resource.data);
+      allow list: if signedIn() 
+        && resource.data.potentialFriends.hasAny([request.auth.uid]);
 
       allow update: if isFriendRequestParticipant(resource.data)
         && validFriendRequest(request.resource.data)
@@ -513,34 +520,211 @@ service cloud.firestore {
     // User presence
     // --------------------------------------------------
 
-    match /userStatus/{uid} {
+    // dnd is optional: sign-up writes it, but the heartbeat's merge write can
+    // create the document on its own for accounts made before it existed.
+    function isValidUserStatus(d) {
+      return d.keys().hasAll(['lastHeartbeat'])
+        && d.keys().hasOnly(['dnd', 'lastHeartbeat'])
+        && d.get('dnd', false) is bool
+        && d.lastHeartbeat is timestamp;
+    }
 
-      // Authenticated users can see other users' presence.
+    match /userStatus/{uid} {
       allow read: if signedIn();
 
-      // Users can only write their own presence.
-      allow create, update: if isSelf(uid) &&
-        request.resource.data.keys().hasOnly([
-          'dnd',
-          'lastHeartbeat'
-        ]) &&
-        request.resource.data.dnd is bool &&
-        request.resource.data.lastHeartbeat is timestamp;
+      allow create: if isSelf(uid)
+          && isValidUserStatus(request.resource.data)
+          && request.resource.data.lastHeartbeat == request.time;
 
-      allow delete: if isSelf(uid);
+      // The heartbeat is pinned to the server clock whenever it moves; a dnd
+      // toggle alone leaves it untouched.
+      allow update: if isSelf(uid)
+          && isValidUserStatus(request.resource.data)
+          && request.resource.data.diff(resource.data)
+              .affectedKeys().hasOnly(['dnd', 'lastHeartbeat'])
+          && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastHeartbeat'])
+              || request.resource.data.lastHeartbeat == request.time);
+
+      allow delete: if false;
+    }
+
+    // --------------------------------------------------
+    // Communities
+    // --------------------------------------------------
+
+    match /{path=**}/requests/{requestId} {
+      allow list: if signedIn()
+        && resource.data.outsiderUid == request.auth.uid
+        && resource.data.status == 'pending'
+        && resource.data.requestType in [
+          'community_knock_request',
+          'community_invitation_request'
+        ];
     }
 
     match /communities/{communityId} {
       allow read: if resource.data.isPublic == true || signedIn();
       allow create: if isSelf(request.resource.data.ownerUid);
-      allow update, delete: if isSelf(resource.data.ownerUid) || isAdmin();
+      allow update: if (isSelf(resource.data.ownerUid) || isAdmin()) || (signedIn() && changed('memberCount'))
+      allow delete: if isSelf(resource.data.ownerUid) || isAdmin();
 
+      
       match /members/{uid} {
         allow read: if signedIn();
-        allow create: if isSelf(uid) && request.resource.data.role == 'member';
+
+        allow create: if signedIn() && (
+            isSelf(uid)
+            || isSelf(
+                get(/databases/$(database)/documents/communities/$(communityId))
+                    .data.ownerUid
+            )
+            || isAdmin()
+        );
+
         allow update, delete: if isSelf(uid)
-          || isSelf(get(/databases/$(database)/documents/communities/$(communityId)).data.ownerUid)
-          || isAdmin();
+            || isSelf(
+                get(/databases/$(database)/documents/communities/$(communityId))
+                    .data.ownerUid
+            )
+            || isAdmin();
+      }
+
+      match /announcements/{announcementId} {
+        allow read: if signedIn();
+        allow create: if isSelf(request.resource.data.announcerUid) && canPostAnnouncement(communityId, request.resource.data.announcerUid);
+        allow update, delete: if signedIn() || isAdmin();
+      }
+
+      match /requests/{requestId} {
+        function isApplicantRequest() {
+          return signedIn()
+            && requestId == communityId + '_' + request.auth.uid;
+        }
+
+        function community() {
+          return get(
+            /databases/$(database)/documents/communities/$(communityId)
+          ).data;
+        }
+
+        function canReviewKnocks() {
+          return signedIn() && (
+            community().ownerUid == request.auth.uid
+            || get(
+              /databases/$(database)/documents/communities/$(communityId)/members/$(request.auth.uid)
+            ).data.role == 'moderator'
+          );
+        }
+
+        function canSendInvitation() {
+          return signedIn() && (
+            community().ownerUid == request.auth.uid
+            || exists(
+              /databases/$(database)/documents/communities/$(communityId)/members/$(request.auth.uid)
+            )
+          );
+        }
+
+        function validPendingRequest() {
+          let next = request.resource.data;
+          return signedIn()
+            && next.keys().hasOnly([
+              'memberUid', 'outsiderUid', 'requestType', 'status', 'createdAt'
+            ])
+            && next.outsiderUid is string
+            && next.outsiderUid.size() > 0
+            && requestId == communityId + '_' + next.outsiderUid
+            && next.status == 'pending'
+            && next.createdAt == request.time
+            && (
+              (
+                next.requestType == 'community_knock_request'
+                && next.outsiderUid == request.auth.uid
+                && next.memberUid == null
+                && community().isPublic == false
+              )
+              || (
+                next.requestType == 'community_invitation_request'
+                && next.memberUid == request.auth.uid
+                && next.outsiderUid != request.auth.uid
+                && canSendInvitation()
+              )
+            );
+        }
+
+        function cancelsKnock() {
+          return isApplicantRequest()
+            && resource.data.outsiderUid == request.auth.uid
+            && resource.data.requestType == 'community_knock_request'
+            && resource.data.status == 'pending'
+            && request.resource.data.status == 'canceled'
+            && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['status']);
+        }
+
+        function declinesKnock() {
+          return canReviewKnocks()
+            && resource.data.requestType == 'community_knock_request'
+            && resource.data.status == 'pending'
+            && request.resource.data.status == 'declined'
+            && request.resource.data.memberUid == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['status', 'memberUid']);
+        }
+
+        function acceptsKnock() {
+          return canReviewKnocks()
+            && resource.data.requestType == 'community_knock_request'
+            && resource.data.status == 'pending'
+            && request.resource.data.status == 'accepted'
+            && request.resource.data.memberUid == request.auth.uid
+        }
+
+        function declinesInvitation() {
+          return isApplicantRequest()
+            && resource.data.outsiderUid == request.auth.uid
+            && resource.data.requestType == 'community_invitation_request'
+            && resource.data.status == 'pending'
+            && request.resource.data.status == 'declined'
+        }
+
+        function acceptsInvitation() {
+          return isApplicantRequest()
+            && resource.data.outsiderUid == request.auth.uid
+            && resource.data.requestType == 'community_invitation_request'
+            && resource.data.status == 'pending'
+            && request.resource.data.status == 'accepted'
+        }
+
+        function reopensRequest() {
+          return resource.data.status in ['declined', 'canceled']
+            && request.resource.data.outsiderUid == resource.data.outsiderUid
+            && validPendingRequest();
+        }
+
+        allow get: if isApplicantRequest()
+          || canReviewKnocks()
+          || (signedIn() && resource.data.memberUid == request.auth.uid);
+
+        allow list: if canReviewKnocks()
+          && resource.data.requestType == 'community_knock_request'
+          && resource.data.status == 'pending';
+
+        allow create: if validPendingRequest();
+
+        allow update: if cancelsKnock()
+          || declinesKnock()
+          || acceptsKnock()
+          || declinesInvitation()
+          || acceptsInvitation()
+          || reopensRequest();
+
+        allow delete: if isAdmin()
+          || isSelf(
+                get(/databases/$(database)/documents/communities/$(communityId))
+                    .data.ownerUid
+            )
+          || isApplicantRequest();
       }
     }
 
@@ -579,9 +763,7 @@ service cloud.firestore {
 
     match /matchInvitations/{invitationId} {
       allow read: if isSelf(resource.data.fromUid) || isSelf(resource.data.toUid);
-      allow create: if isSelf(request.resource.data.fromUid);
-      allow update: if isSelf(resource.data.toUid) || isSelf(resource.data.fromUid);
-      allow delete: if isSelf(resource.data.fromUid) || isAdmin();
+      allow write: if false;
     }
 
     match /recordingShares/{shareId} {

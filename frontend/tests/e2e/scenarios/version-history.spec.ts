@@ -232,6 +232,8 @@ test.describe('two tabs editing one scenario', () => {
     await expect(page.getByLabel('Title', { exact: true })).toHaveValue(
       title + ' from this tab (copy)',
     )
+    // Visibility lives in the collapsed Details drawer.
+    await page.getByRole('button', { name: 'Details', exact: true }).click()
     await expect(page.getByLabel('Visibility', { exact: true })).toHaveValue('private')
     await page.getByRole('tab', { name: 'Your Library', exact: true }).click()
     await expect(page.getByRole('heading', { name: title + ' from other tab' })).toBeVisible()

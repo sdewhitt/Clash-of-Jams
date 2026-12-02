@@ -28,6 +28,91 @@ from app.schemas import (
 router = APIRouter(prefix="/history", tags=["history"])
 db = get_firestore_client()
 
+@router.get("/public/{uid}")
+def get_public_activity(uid: str):
+    profile = db.collection("publicProfile").document(uid).get()
+
+    if not profile.exists or profile.to_dict().get("publicHistory") is not True:
+        raise HTTPException(status_code=404, detail="Public activity is unavailable")
+
+    scenarios = db.collection("scenarios")
+    matches = db.collection("matches")
+
+    entries = []
+    public_titles: dict[str, str | None] = {}
+
+    def public_title(scenario_id: str) -> str | None:
+        if scenario_id not in public_titles:
+            snapshot = scenarios.document(scenario_id).get()
+            scenario = snapshot.to_dict() or {}
+            public_titles[scenario_id] = (
+                scenario.get("title")
+                if scenario.get("visibility") == Visibility.PUBLIC
+                else None
+            )
+        return public_titles[scenario_id]
+
+    runs = db.collection("runs").where(filter=FieldFilter("userUid", "==", uid))
+    for snapshot in runs.stream():
+        run = snapshot.to_dict()
+        if run.get("matchId") or run.get("validation") != RunValidation.ACCEPTED:
+            continue
+
+        title = public_title(run["scenarioId"])
+        if title is None:
+            continue
+
+        entries.append({
+            "id": f"run:{snapshot.id}",
+            "kind": "solo",
+            "scenarioTitle": title,
+            "instrument": run["instrument"],
+            "playedAt": run["playedAt"],
+            "score": run["finalScore"],
+        })
+
+    completed_matches = (
+        matches.where(filter=FieldFilter("participantUids", "array_contains", uid))
+        .where(filter=FieldFilter("state", "==", "complete"))
+        .order_by("endedAt", direction=firestore.Query.DESCENDING)
+    )
+
+    match_count = 0
+    for snapshot in completed_matches.stream():
+        match = snapshot.to_dict()
+        title = public_title(match["scenarioId"])
+        instrument = match.get("matchmaking", {}).get("instrument")
+        if title is None or not instrument:
+            continue
+
+        participant = (
+            snapshot.reference.collection("participants").document(uid).get().to_dict()
+        )
+        if participant is None:
+            continue
+
+        outcome = participant.get("outcome")
+        score = participant.get("finalScore")
+        if outcome is None or score is None:
+            continue
+
+        entries.append({
+            "id": f"match:{snapshot.id}",
+            "kind": "multiplayer",
+            "scenarioTitle": title,
+            "instrument": instrument,
+            "playedAt": match["endedAt"],
+            "score": score,
+            "outcome": outcome,
+        })
+
+        match_count += 1
+        if match_count == 10:
+            break
+
+    entries.sort(key=lambda entry: (entry["playedAt"], entry["id"]), reverse=True)
+    return {"entries": entries[:10]}
+
 @router.get("", response_model=PlayHistoryResponse)
 def get_play_history(
     user: CurrentUserDep,
@@ -58,6 +143,52 @@ def get_play_history(
         next_before=entries[-1].played_at if has_more else None,
     )
 
+@router.get("/matches")
+def get_recent_matches(
+    user: CurrentUserDep,
+    instrument: Instrument | None = None,
+    limit: Annotated[int, Query(ge=1, le=50)] = 20,
+):
+    matches = (
+        db.collection("matches")
+        .where(filter=FieldFilter("participantUids", "array_contains", user.uid))
+        .where(filter=FieldFilter("state", "==", "complete"))
+    )
+
+    if instrument is not None:
+        matches = matches.where(
+            filter=FieldFilter("matchmaking.instrument", "==", instrument.value)
+        )
+
+    matches = matches.order_by("endedAt", direction=firestore.Query.DESCENDING).limit(limit)
+
+    entries = []
+    for match in matches.stream():
+        data = match.to_dict()
+        participants = {
+            participant.id: participant.to_dict()
+            for participant in match.reference.collection("participants").stream()
+        }
+        own = participants.get(user.uid)
+        opponent_uid = next(
+            (uid for uid in data["participantUids"] if uid != user.uid),
+            None,
+        )
+        opponent = participants.get(opponent_uid) if opponent_uid else None
+        if own is None or opponent is None:
+            continue
+
+        entries.append({
+            "matchId": match.id,
+            "scenarioTitle": data["matchmaking"]["scenarioTitle"],
+            "endedAt": data["endedAt"],
+            "isRated": data.get("isRated", True),
+            "outcome": own.get("outcome"),
+            "score": own.get("finalScore"),
+            "opponentScore": opponent.get("finalScore"),
+        })
+
+    return entries
 
 @router.get("/scenarios/{scenario_id}", response_model=ScenarioScoreHistory)
 def get_scenario_score_history(

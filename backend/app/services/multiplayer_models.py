@@ -69,6 +69,9 @@ class SessionSnapshot(ApiModel):
     finalizing: bool
     completion_reason: str | None
     rating_events: list[RatingEvent]
+    is_rated: bool = True
+    winner_uid: str | None = None
+    forfeiting_uid: str | None = None
 
 
 class EventReply(ApiModel):
