@@ -8,9 +8,10 @@ import { SpectateTab } from '@/components/SpectateTab'
 import { NotificationButton } from '@/components/NotificationButton'
 
 export function Home() {
-  const navigate = useNavigate()
   const { user, profile } = useAuth()
   const activeMatch = useActiveMatch(user?.uid)
+  
+  const navigate = useNavigate()
 
   function navPortal(location: string) {
     navigate(location)
@@ -41,10 +42,6 @@ export function Home() {
             </NavButton>
 
             <NavButton onClick={() => navPortal('/recent_matches')}>Recent Matches</NavButton>
-
-            <NavButton onClick={() => navPortal('/play_history')}>Play History</NavButton>
-
-            <NavButton onClick={() => navPortal('/playlists')}>Playlists</NavButton>
 
             <NavButton onClick={() => navPortal('/leaderboards')}>Leaderboards</NavButton>
 

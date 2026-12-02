@@ -14,7 +14,6 @@ import {
   strengthsAndWeaknesses,
   type PerformanceStats,
   type ResultHeadline,
-  type SnapshotRatingEvent,
   type Trait,
 } from '@/lib/multiplayer/breakdown'
 import { useOpponentProfile } from '@/lib/multiplayer/opponent'
@@ -47,8 +46,8 @@ interface MatchResultsProps {
  * The beats actually played: a whole match normally, but only up to the last hit when it was
  * cut short by a resignation or disconnect, so the unplayed rest is not counted as misses.
  */
-function playedBeats(snapshot: SessionSnapshot, events: SnapshotRatingEvent[]): number {
-  const cutShort = events.some((event) => event.reason !== 'completed')
+function playedBeats(snapshot: SessionSnapshot, reason: string | undefined): number {
+  const cutShort = reason === 'resigned' || reason === 'disconnected'
   if (!cutShort) return snapshot.totalBeats
   const lastHit = Math.max(-1, ...snapshot.participants.flatMap((p) => p.hitBeats ?? []))
   return lastHit >= 0 ? Math.min(snapshot.totalBeats, lastHit + 1) : snapshot.totalBeats
@@ -61,14 +60,15 @@ export function MatchResults({ snapshot, selfUid, onHome, buttonClass }: MatchRe
   const opponentEvent = snapshot.ratingEvents.find((event) => event.uid === opponent?.uid) ?? null
   const { profile: opponentProfile, loading: profileLoading } = useOpponentProfile(opponent?.uid)
 
-  const beats = playedBeats(snapshot, snapshot.ratingEvents)
+  const reason = snapshot.completionReason ?? selfEvent?.reason
+  const beats = playedBeats(snapshot, reason)
   const selfStats = self ? performanceStats(self, beats) : null
   const opponentStats = opponent ? performanceStats(opponent, beats) : null
+  const isCasual = snapshot.isRated === false
   const headline = resultHeadline(selfEvent, self, opponent)
   const opponentTraits = opponentStats ? strengthsAndWeaknesses(opponentStats) : null
   const tips = selfStats ? improvementTips(selfStats, opponentStats, selfEvent) : []
-  const opponentName =
-    opponentProfile?.displayName || opponent?.displayName || opponentEvent?.uid || 'Opponent'
+  const opponentName = opponentProfile?.displayName || opponent?.displayName || opponentEvent?.uid || 'Opponent'
 
   return (
     <section aria-label="Match results" className="space-y-5">
@@ -84,8 +84,9 @@ export function MatchResults({ snapshot, selfUid, onHome, buttonClass }: MatchRe
           <p className="mt-1 text-sm font-semibold">
             {headline} · {snapshot.scenarioTitle} ·{' '}
             <span className="capitalize">{snapshot.instrument}</span>
-            {selfEvent?.reason === 'resigned' && ' · decided by resignation'}
-            {selfEvent?.reason === 'disconnected' && ' · decided by disconnect'}
+            {reason === 'resigned' && ' · decided by resignation'}
+            {reason === 'disconnected' && ' · decided by disconnect'}
+            {isCasual && ' · Casual match, Elo unchanged'}
           </p>
         </div>
       )}

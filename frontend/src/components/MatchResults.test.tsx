@@ -143,13 +143,16 @@ describe('MatchResults', () => {
 
   it('only counts the beats played when the match was cut short', () => {
     const snapshot = finishedMatch()
+    snapshot.completionReason = 'resigned'
     snapshot.participants[0]!.hitBeats = range(0, 10)
     snapshot.participants[1]!.hitBeats = range(0, 5)
     snapshot.ratingEvents = snapshot.ratingEvents.map((event) => ({
       ...event,
       reason: 'resigned',
     }))
+  
     renderResults(snapshot)
+  
     expect(screen.getByRole('article', { name: 'You breakdown' })).toHaveTextContent(
       'Beats hit10/10',
     )

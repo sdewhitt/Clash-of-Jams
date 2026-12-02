@@ -79,8 +79,9 @@ export const INVITATION_STATES = [
 ] as const
 export type InvitationState = (typeof INVITATION_STATES)[number]
 
-export const FRIENDSHIP_STATES = ['pending', 'accepted', 'declined', 'blocked'] as const
-export type FriendshipState = (typeof FRIENDSHIP_STATES)[number]
+export const REQUEST_STATES = ['pending', 'accepted', 'declined', 'blocked'] as const
+export type FriendshipState = (typeof REQUEST_STATES)[number]
+export type CommunityState = (typeof REQUEST_STATES)[number]
 
 export const COMMUNITY_ROLES = ['owner', 'moderator', 'member'] as const
 export type CommunityRole = (typeof COMMUNITY_ROLES)[number]
@@ -91,6 +92,12 @@ export type HitVerdict = (typeof HIT_VERDICTS)[number]
 export type ModerationTargetType = 'user' | 'scenario' | 'recording'
 
 export type RelationshipStatus = 'friend' | 'friendOfFriend' | 'none'
+
+export type PendingFriendRow = {
+  profile: SearchProfile;
+  initiatorUid: FriendRequest["initiatorUid"];
+  createdAt: FriendRequest["createdAt"];
+};
 
 /* ------------------------------------------------------- primary database */
 
@@ -536,11 +543,10 @@ export interface FriendRequest {
 export interface Community {
   id: string
   name: string
-  communityIcon: string | null
+  communityIcon: string
   description: string
   ownerUid: string
   memberCount: number
-  announcements: string[]
   isPublic: boolean
   createdAt: Timestamp
 }
@@ -548,9 +554,27 @@ export interface Community {
 /** communities/{communityId}/members/{uid} */
 export interface CommunityMembership {
   uid: string
+  userDisplayName: string
   communityId: string
   role: CommunityRole
   joinedAt: Timestamp
+}
+
+/** communities/{communityId}/announcement/{announcementId} */
+export interface CommunityAnnouncement {
+  announcerUid: string
+  announcementTitle: string
+  announcement: string
+  announcementViewers: CommunityRole[]
+  postedAt: Timestamp
+}
+
+export interface CommunityRequest {
+  memberUid: string | null
+  outsiderUid: string
+  requestType: string
+  status: CommunityState
+  createdAt: Timestamp
 }
 
 /** playlists/{playlistId} — written only by the backend's /playlists routes. */
@@ -626,6 +650,11 @@ export interface MatchInvitation {
   toScenarioId: string | null
   toScenarioVersionId: string | null
 
+  fromWantsRated?: boolean
+
+  matchOrigin?: "friend" | "community"
+  communityId?: string | null
+
   state: InvitationState
 
   createdAt: Timestamp
@@ -633,30 +662,27 @@ export interface MatchInvitation {
   updatedAt: Timestamp
 }
 
-export interface CreateFriendMatchRequest {
+export interface CreateMatchInvitationRequest {
   toUid: string
   scenarioId: string
   scenarioVersionId: string
+  wantsRated?: boolean
 }
 
-export interface AcceptFriendMatchRequest {
+export interface MatchInvitationActionRequest {
   invitationId: string
+}
+
+export interface AcceptMatchInvitationRequest extends MatchInvitationActionRequest {
   scenarioId: string
   scenarioVersionId: string
+  wantsRated?: boolean
 }
 
-export interface FriendMatchInvitationResponse {
+export interface MatchInvitationResponse {
   invitationId: string
   matchId: string | null
   state: InvitationState
-}
-
-export interface DeclineFriendMatchRequest {
-  invitationId: string
-}
-
-export interface CancelFriendMatchRequest {
-  invitationId: string
 }
 
 /** recordingShares/{shareId} — a run recording the owner chose to publish. */
@@ -746,6 +772,9 @@ export interface SessionSnapshot {
   finalizing: boolean
   completionReason: string | null
   ratingEvents: (Omit<RatingEvent, 'appliedAt'> & { appliedAt: string })[]
+  isRated?: boolean
+  winnerUid?: string | null
+  forfeitingUid?: string | null
 }
 
 export interface SessionEvent {

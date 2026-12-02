@@ -3,7 +3,7 @@
 import logging
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Path
 
 from app.dependencies import CurrentUserDep
 from app.services.matchmaking import MatchmakingService
@@ -11,11 +11,10 @@ from app.services.matchmaking_models import QueueCancel, QueueJoin, QueueStatus
 from app.services.matchmaking_store import MatchmakingError
 
 from app.services.matchmaking_models import (
-    AcceptFriendMatchRequest,
-    DeclineFriendMatchRequest,
-    CancelFriendMatchRequest,
-    CreateFriendMatchRequest,
-    FriendMatchInvitationResponse,
+    AcceptMatchInvitationRequest,
+    MatchInvitationActionRequest,
+    CreateMatchInvitationRequest,
+    MatchInvitationResponse,
     QueueCancel,
     QueueJoin,
     QueueStatus,
@@ -66,9 +65,35 @@ def cancel_queue(
         sessions.lobby_left(previous.match.id)
     return status
 
-@router.post("/friends/invitations", response_model=FriendMatchInvitationResponse,)
+@router.post(
+    "/communities/{community_id}/invitations",
+    response_model=MatchInvitationResponse,
+)
+def create_community_invitation(
+    community_id: Annotated[ str, Path(min_length=1, max_length=128, pattern=r"^[^/]+$") ],
+    payload: CreateMatchInvitationRequest,
+    user: CurrentUserDep,
+    matchmaker: MatchmakerDep,
+):
+    invitation_id = _call(
+        matchmaker.create_community_invitation,
+        user.uid,
+        payload.to_uid,
+        payload.scenario_id,
+        payload.scenario_version_id,
+        community_id,
+        payload.wants_rated,
+    )
+
+    return MatchInvitationResponse(
+        invitation_id=invitation_id,
+        match_id=None,
+        state="pending",
+    )
+
+@router.post("/friends/invitations", response_model=MatchInvitationResponse,)
 def create_friend_invitation(
-    payload: CreateFriendMatchRequest,
+    payload: CreateMatchInvitationRequest,
     user: CurrentUserDep,
     matchmaker: MatchmakerDep,
 ):
@@ -78,74 +103,79 @@ def create_friend_invitation(
         payload.to_uid,
         payload.scenario_id,
         payload.scenario_version_id,
+        payload.wants_rated,
     )
 
-    return FriendMatchInvitationResponse(
+    return MatchInvitationResponse(
         invitation_id=invitation_id,
         match_id=None,
         state="pending",
     )
 
 
-@router.post("/friends/invitations/accept", response_model=FriendMatchInvitationResponse,)
-def accept_friend_invitation(
-    payload: AcceptFriendMatchRequest,
+@router.post("/invitations/accept", response_model=MatchInvitationResponse)
+@router.post("/friends/invitations/accept", response_model=MatchInvitationResponse)
+def accept_match_invitation(
+    payload: AcceptMatchInvitationRequest,
     user: CurrentUserDep,
     matchmaker: MatchmakerDep,
 ):
     match_id = _call(
-        matchmaker.accept_friend_invitation,
+        matchmaker.accept_match_invitation,
         user.uid,
         payload.invitation_id,
         payload.scenario_id,
         payload.scenario_version_id,
+        payload.wants_rated,
     )
 
     # The store returns None when the invitation has expired.
     if match_id is None:
-        return FriendMatchInvitationResponse(
+        return MatchInvitationResponse(
             invitation_id=payload.invitation_id,
             match_id=None,
             state="expired",
         )
 
-    return FriendMatchInvitationResponse(
+    return MatchInvitationResponse(
         invitation_id=payload.invitation_id,
         match_id=match_id,
         state="accepted",
     )
 
-@router.post("/friends/invitations/decline", response_model=FriendMatchInvitationResponse,)
-def decline_friend_invitation(
-    payload: DeclineFriendMatchRequest,
+@router.post("/invitations/decline", response_model=MatchInvitationResponse)
+@router.post("/friends/invitations/decline", response_model=MatchInvitationResponse)
+def decline_match_invitation(
+    payload: MatchInvitationActionRequest,
     user: CurrentUserDep,
     matchmaker: MatchmakerDep,
 ):
     state = _call(
-        matchmaker.decline_friend_invitation,
+        matchmaker.decline_match_invitation,
         user.uid,
         payload.invitation_id,
     )
 
-    return FriendMatchInvitationResponse(
+    return MatchInvitationResponse(
         invitationId=payload.invitation_id,
         matchId=None,
         state=state,
     )
 
-@router.post( "/friends/invitations/cancel", response_model=FriendMatchInvitationResponse, )
-def cancel_friend_invitation(
-    payload: CancelFriendMatchRequest,
+@router.post("/invitations/cancel", response_model=MatchInvitationResponse)
+@router.post("/friends/invitations/cancel", response_model=MatchInvitationResponse)
+def cancel_match_invitation(
+    payload: MatchInvitationActionRequest,
     user: CurrentUserDep,
     matchmaker: MatchmakerDep,
 ):
     state = _call(
-        matchmaker.cancel_friend_invitation,
+        matchmaker.cancel_match_invitation,
         user.uid,
         payload.invitation_id,
     )
 
-    return FriendMatchInvitationResponse(
+    return MatchInvitationResponse(
         invitation_id=payload.invitation_id,
         match_id=None,
         state=state,
