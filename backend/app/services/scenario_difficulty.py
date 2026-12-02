@@ -5,7 +5,6 @@ from datetime import UTC, datetime
 from math import isfinite
 from typing import Literal
 
-from firebase_admin import firestore
 from google.cloud.firestore_v1.base_query import FieldFilter
 
 from algs.difficulty import (
@@ -16,6 +15,7 @@ from algs.difficulty import (
     estimate_difficulty,
 )
 from algs.difficulty_fixtures import difficulty_examples
+from app.firebase import transactional
 from app.schemas import ApiModel, CurrentUser, Instrument
 
 
@@ -206,7 +206,7 @@ class FirestoreDifficultyStore:
         at = datetime.now(UTC)
         version_id = detail.scenario.current_version_id
 
-        @firestore.transactional
+        @transactional
         def commit(transaction):
             latest = ref.get(transaction=transaction)
             if not latest.exists or latest.to_dict().get("currentVersionId") != version_id:
