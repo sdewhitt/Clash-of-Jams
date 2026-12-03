@@ -1,4 +1,6 @@
 
+import { RESTRICTED_NOTICE, isSocialRestricted } from "@/lib/admin";
+import { useAuth } from "@/lib/auth/useAuth";
 import { useEffect, useState } from "react";
 import type { AppNotification } from "@/lib/schema/types";
 import { acceptCommunityRequest, checkCommunityRequest, declineCommunityRequest, } from "@/lib/communities/communityRequests";
@@ -13,6 +15,8 @@ interface CommunityRequestNotificationProps {
 }
 
 export function CommunityRequestNotification({activeUid, notification,}: CommunityRequestNotificationProps) {
+    // Story #3: say why instead of letting firestore.rules refuse the write.
+    const restricted = isSocialRestricted(useAuth().profile);
     const navigate = useNavigate();
 
     const [senderName, setSenderName] = useState<string | null>(null);
@@ -108,6 +112,8 @@ export function CommunityRequestNotification({activeUid, notification,}: Communi
             setProcessing(true);
             setError(null);
 
+            // Accepting an invitation is joining; accepting a knock is the owner's call.
+            if (restricted && activeUid === outsiderUid) throw new Error(RESTRICTED_NOTICE);
             await acceptCommunityRequest(communityId, activeUid, memberUid, outsiderUid);
             await deleteNotification(notification.id ?? "");
         } catch (err) {

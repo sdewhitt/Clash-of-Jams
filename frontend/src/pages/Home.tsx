@@ -2,6 +2,7 @@ import { useNavigate } from 'react-router'
 import { NavButton } from '@/components/NavButton'
 import { ProfileButton } from '@/components/ProfileButton'
 import { LiveElo } from '@/components/LiveElo'
+import { isAdmin } from '@/lib/auth/roles'
 import { useAuth } from '@/lib/auth/useAuth'
 import { useActiveMatch } from '@/lib/matchmaking/useMatchmaking'
 import { SpectateTab } from '@/components/SpectateTab'
@@ -52,6 +53,10 @@ export function Home() {
             <NavButton onClick={() => navPortal('/tuner')}>Tuner</NavButton>
 
             <NavButton onClick={() => navPortal('/settings')}>Settings</NavButton>
+
+            {isAdmin(profile) && (
+              <NavButton onClick={() => navPortal('/admin')}>Moderation</NavButton>
+            )}
           </nav>
 
           <div className="min-w-0 space-y-4">

@@ -22,6 +22,7 @@ from app import __version__
 from app.config import get_settings
 from app.firebase import get_firestore_client
 from app.routers import (
+    admin,
     account,
     health,
     history,
@@ -168,6 +169,7 @@ def create_app() -> FastAPI:
     app.include_router(history.router, prefix=settings.api_prefix)
     app.include_router(playlists.router, prefix=settings.api_prefix)
     app.include_router(reports.router, prefix=settings.api_prefix)
+    app.include_router(admin.router, prefix=settings.api_prefix)
     
     return app
 

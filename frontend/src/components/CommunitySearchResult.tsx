@@ -1,4 +1,6 @@
 import { joinCommunity, leaveCommunity } from "@/lib/communities/communityManagement";
+import { RESTRICTED_NOTICE, isSocialRestricted } from "@/lib/admin";
+import { useAuth } from "@/lib/auth/useAuth";
 import type { Community } from "@/lib/schema/types";
 import { useState } from "react";
 import { useNavigate } from "react-router"
@@ -13,6 +15,8 @@ interface CommunitySearchResultProps {
   
 export default function CommunitySearchResult({ community, activeUid, activeDisplayName, member, }: CommunitySearchResultProps) {
     const navigate = useNavigate();
+    // Story #3: say why instead of letting firestore.rules refuse the write.
+    const restricted = isSocialRestricted(useAuth().profile);
     const initials = community.name?.charAt(0) || "?";
 
     const [joining, setJoining] = useState(false);
@@ -26,6 +30,7 @@ export default function CommunitySearchResult({ community, activeUid, activeDisp
             setJoining(true);
             setError(null);
 
+            if (restricted) throw new Error(RESTRICTED_NOTICE);
             await joinCommunity(community.id, activeUid, activeDisplayName);
 
             navigate(`/community/${encodeURIComponent(community.id)}`, { replace: true });

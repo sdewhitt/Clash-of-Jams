@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import type { Community } from '@/lib/schema/types';
+import { RESTRICTED_NOTICE, isSocialRestricted } from '@/lib/admin';
+import { useAuth } from '@/lib/auth/useAuth';
 import { acceptCommunityRequest, cancelCommunityRequest, declineCommunityRequest, sendCommunityRequest, useRequestStatus } from '@/lib/communities/communityRequests';
 
 interface CommunityRequestButtonProps {
@@ -61,6 +63,12 @@ export default function CommunityRequestButton({ community, activeUid, outsiderU
 
     const [processing, setProcessing] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    // Story #3: a restricted player can't join, so say why instead of letting the rules refuse it.
+    const restricted = isSocialRestricted(useAuth().profile);
+    const unlessRestricted = (action: () => Promise<void>) => async () => {
+        if (restricted) throw new Error(RESTRICTED_NOTICE);
+        await action();
+    };
 
     const handleAction = async (action: () => Promise<void>) => {
         try {
@@ -130,9 +138,9 @@ export default function CommunityRequestButton({ community, activeUid, outsiderU
                 <button
                     disabled={disabled}
                     onClick={() =>
-                        handleAction(() =>
+                        handleAction(unlessRestricted(() =>
                             sendCommunityRequest(community.id, activeUid, null, activeUid)
-                        )
+                        ))
                     }
                     className={getButtonClass('primary')}
                 >
@@ -160,9 +168,9 @@ export default function CommunityRequestButton({ community, activeUid, outsiderU
                     <button
                         disabled={disabled}
                         onClick={() =>
-                            handleAction(() =>
+                            handleAction(unlessRestricted(() =>
                                 acceptCommunityRequest(community.id, activeUid, null, outsiderUid)
-                            )
+                            ))
                         }
                         className={`
                             ${getButtonClass('success')}

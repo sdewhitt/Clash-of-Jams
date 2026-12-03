@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { RESTRICTED_NOTICE, isSocialRestricted } from "@/lib/admin";
+import { useAuth } from "@/lib/auth/useAuth";
 import { createPortal } from "react-dom";
 import { searchNonCommunityUsers, searchPublicUsers } from "@/lib/profile/userProfileSearch";
 import type { CommunityMembership, SearchProfile } from "@/lib/schema/types";
@@ -13,6 +15,8 @@ type CreateCommunityCardProps = {
 }
 
 export function CommunityInviteCard(props: CreateCommunityCardProps) {
+    // Story #3: say why instead of letting firestore.rules refuse the write.
+    const restricted = isSocialRestricted(useAuth().profile);
     const [ searchTerm, setSearchTerm ] = useState("");
     const [ results, setResults ] = useState<SearchProfile[]>([]);
     const [ loading, setLoading ] = useState(false);
@@ -124,6 +128,7 @@ export function CommunityInviteCard(props: CreateCommunityCardProps) {
             setSubmitting(true);
             setError(null);
 
+            if (restricted) throw new Error(RESTRICTED_NOTICE);
             await sendCommunityRequest(props.communityId, props.searcherUid, props.searcherUid, invitedUid);
         } catch (err) {
             console.error("Failed to create community:",  err );
