@@ -6,7 +6,7 @@
  */
 import { useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
-import { onAuthStateChanged } from 'firebase/auth'
+import { onAuthStateChanged, signOut } from 'firebase/auth'
 import type { User } from 'firebase/auth'
 import { doc, onSnapshot } from 'firebase/firestore'
 
@@ -60,7 +60,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }, () => setAccountEntry({ uid }))
   }, [user])
 
-  const profile = !blocked && user !== null && entry?.uid === user.uid ? entry.profile : null
+  // A ban (user story #3) disables the sign-in, but a session already open keeps a valid
+  // token for up to an hour; the profile watch ends it as soon as the flag is set.
+  const banned = entry !== null && entry.uid === user?.uid && entry.profile?.isBanned === true
+  useEffect(() => {
+    if (banned) void signOut(auth)
+  }, [banned])
+
+  const profile =
+    !blocked && !banned && user !== null && entry?.uid === user.uid ? entry.profile : null
   const value = useMemo(() => ({ user, profile, loading, account }), [user, profile, loading, account])
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

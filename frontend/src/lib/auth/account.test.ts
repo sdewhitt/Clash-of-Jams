@@ -94,6 +94,10 @@ describe('signInWithGoogle', () => {
   it.each([
     ['auth/invalid-credential', 'Incorrect email or password.'],
     ['auth/popup-closed-by-user', 'The sign-in window was closed before finishing.'],
+    [
+      'auth/user-disabled',
+      'This account has been banned for breaking the community rules. Contact an admin if you think this is a mistake.',
+    ],
   ])('rejects a failed %s credential without writing an entry', async (code, message) => {
     const failure = Object.assign(new Error(code), { code })
     vi.mocked(signInWithPopup).mockRejectedValue(failure)

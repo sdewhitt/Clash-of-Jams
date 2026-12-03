@@ -32,6 +32,14 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['admin', 'moderator'];
     }
 
+    // Story #3: an admin can restrict a player from social features. They keep their
+    // friends and communities, but can't create or join communities, post announcements,
+    // publish scenarios or write reviews. Only the backend's /admin routes set the flag.
+    function isRestricted() {
+      let me = /databases/$(database)/documents/users/$(request.auth.uid);
+      return exists(me) && get(me).data.get('isSocialRestricted', false) == true;
+    }
+
     function canPostAnnouncement(communityId, memberUid) {
       return signedIn()
         && exists(/databases/$(database)/documents/communities/$(communityId))
@@ -197,20 +205,20 @@ service cloud.firestore {
         && request.resource.data.isBanned == false
         && request.resource.data.isSocialRestricted == false
         && stampedNow(request.resource.data.createdAt);
+      // Roles and moderation flags are an admin's to change, whatever else the write
+      // touches; otherwise a friends/communities update could carry a self-promotion.
       allow update: if signedIn() && isValidUser(request.resource.data)
         && unchanged('uid')
         && unchanged('createdAt')
         && (
             isAdmin()
+            || (unchanged('role') && unchanged('isBanned') && unchanged('isSocialRestricted'))
+        )
+        && (
+            isAdmin()
             || changed('friends')
             || changed('communities')
-            || (
-                isSelf(uid)
-                && unchanged('role')
-                && unchanged('isBanned')
-                && unchanged('isSocialRestricted')
-                && unchanged('friends')
-            )
+            || (isSelf(uid) && unchanged('friends'))
         );
       allow delete: if isAdmin();
 
@@ -296,7 +304,8 @@ service cloud.firestore {
         && request.resource.data.avgRating == null
         && request.resource.data.ratingCount == 0
         && request.resource.data.playCount == 0
-        && stampedNow(request.resource.data.createdAt);
+        && stampedNow(request.resource.data.createdAt)
+        && (request.resource.data.visibility != 'public' || !isRestricted());
       allow update: if isValidScenario(request.resource.data, scenarioId)
         && unchanged('authorUid')
         && unchanged('createdAt')
@@ -307,7 +316,8 @@ service cloud.firestore {
                  == resource.data.get('crowdDifficultyVersionId', null)
               && unchanged('avgRating')
               && unchanged('ratingCount')
-              && unchanged('playCount')));
+              && unchanged('playCount')
+              && (request.resource.data.visibility != 'public' || !isRestricted())));
       allow delete: if isSelf(resource.data.authorUid) || isAdmin();
 
       // Versions are immutable once written — edits create a new version.
@@ -564,7 +574,7 @@ service cloud.firestore {
 
     match /communities/{communityId} {
       allow read: if resource.data.isPublic == true || signedIn();
-      allow create: if isSelf(request.resource.data.ownerUid);
+      allow create: if isSelf(request.resource.data.ownerUid) && !isRestricted();
       allow update: if (isSelf(resource.data.ownerUid) || isAdmin()) || (signedIn() && changed('memberCount'))
       allow delete: if isSelf(resource.data.ownerUid) || isAdmin();
 
@@ -573,7 +583,7 @@ service cloud.firestore {
         allow read: if signedIn();
 
         allow create: if signedIn() && (
-            isSelf(uid)
+            (isSelf(uid) && !isRestricted())
             || isSelf(
                 get(/databases/$(database)/documents/communities/$(communityId))
                     .data.ownerUid
@@ -591,7 +601,9 @@ service cloud.firestore {
 
       match /announcements/{announcementId} {
         allow read: if signedIn();
-        allow create: if isSelf(request.resource.data.announcerUid) && canPostAnnouncement(communityId, request.resource.data.announcerUid);
+        allow create: if isSelf(request.resource.data.announcerUid)
+          && canPostAnnouncement(communityId, request.resource.data.announcerUid)
+          && !isRestricted();
         allow update, delete: if signedIn() || isAdmin();
       }
 
@@ -628,6 +640,7 @@ service cloud.firestore {
         function validPendingRequest() {
           let next = request.resource.data;
           return signedIn()
+            && !isRestricted()
             && next.keys().hasOnly([
               'memberUid', 'outsiderUid', 'requestType', 'status', 'createdAt'
             ])
@@ -743,15 +756,18 @@ service cloud.firestore {
     match /scenarioReviews/{reviewId} {
       allow read: if true;
       allow create: if isSelf(request.resource.data.reviewerUid)
-        && reviewId == request.resource.data.scenarioId + '_' + request.resource.data.reviewerUid;
-      allow update: if isSelf(resource.data.reviewerUid);
+        && reviewId == request.resource.data.scenarioId + '_' + request.resource.data.reviewerUid
+        && !isRestricted();
+      allow update: if isSelf(resource.data.reviewerUid) && !isRestricted();
       allow delete: if isSelf(resource.data.reviewerUid) || isAdmin();
     }
 
+    // Story #87: reports are filed through POST /api/v1/reports, which blocks
+    // self-reports and duplicates, so clients never create them directly. The
+    // reported player cannot read them, so they never learn who reported them.
     match /userReports/{reportId} {
       allow read: if isSelf(resource.data.reporterUid) || isAdmin();
-      allow create: if isSelf(request.resource.data.reporterUid)
-        && request.resource.data.state == 'open';
+      allow create: if false;
       allow update, delete: if isAdmin();
     }
 

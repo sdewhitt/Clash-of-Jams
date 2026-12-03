@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { RESTRICTED_NOTICE, isSocialRestricted } from "@/lib/admin";
+import { useAuth } from "@/lib/auth/useAuth";
 import { useNavigate } from "react-router";
 import { createPortal } from "react-dom";
 import { createCommunity } from "@/lib/communities/communityManagement";
@@ -12,6 +14,8 @@ type CreateCommunityCardProps = {
 
 export function CreateCommunityCard(props: CreateCommunityCardProps) {
     const navigate = useNavigate();
+    // Story #3: say why instead of letting firestore.rules refuse the write.
+    const restricted = isSocialRestricted(useAuth().profile);
 
     const [communityIcon, setCommunityIcon] = useState<string | null>(null);
     const [communityName, setCommunityName] = useState<string | null>(null);
@@ -59,6 +63,7 @@ export function CreateCommunityCard(props: CreateCommunityCardProps) {
             setSubmitting(true);
             setError(null);
 
+            if (restricted) throw new Error(RESTRICTED_NOTICE);
             const communityId = await createCommunity(communityIcon ?? "", communityName ?? "", description ?? "", props.ownerUid, props.ownerDisplayName, isPublic);
 
             navigate(`/community/${encodeURIComponent(communityId)}`, { replace: true });
