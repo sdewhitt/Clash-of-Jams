@@ -30,6 +30,7 @@ from app.routers import (
     multiplayer,
     playlists,
     ratings,
+    reports,
     runs,
     scenario_difficulty,
     scenarios,
@@ -166,6 +167,7 @@ def create_app() -> FastAPI:
     app.include_router(multiplayer.router, prefix=settings.api_prefix)
     app.include_router(history.router, prefix=settings.api_prefix)
     app.include_router(playlists.router, prefix=settings.api_prefix)
+    app.include_router(reports.router, prefix=settings.api_prefix)
     
     return app
 

@@ -366,3 +366,28 @@ class PlaylistEntry(ApiModel):
 class PlaylistDetail(Playlist):
     """playlist w/ each scenario looked up in play order"""
     entries: list[PlaylistEntry]
+
+
+class ReportReason(StrEnum):
+    HARASSMENT = "harassment"
+    HATE_SPEECH = "hate_speech"
+    INAPPROPRIATE_PROFILE = "inappropriate_profile"
+    CHEATING = "cheating"
+    SPAM = "spam"
+    OTHER = "other"
+
+
+class ReportCreate(ApiModel):
+    """POST /reports body, reporter is always the caller"""
+    target_uid: str = Field(min_length=1, max_length=128, pattern=r"^[^/]+$")
+    reason: ReportReason
+    description: str = Field(default="", max_length=500)
+
+
+class ReportReceipt(ApiModel):
+    """what goes back to reporter after creating report"""
+    id: str
+    target_uid: str
+    reason: ReportReason
+    state: str
+    created_at: datetime

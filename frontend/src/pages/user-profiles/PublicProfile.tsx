@@ -18,6 +18,8 @@ import { PROFILE_ACCENTS } from "@/lib/profile/profileAppearance";
 import { getPublicFriendProfiles } from "@/lib/profile/userProfileSearch";
 import UserSearchResult from "@/components/UserSearchResult";
 import { PublicRecentActivity } from "@/components/PublicRecentPlayHistory";
+import { ReportUserButton } from "@/components/ReportUserButton";
+import { canReport } from "@/lib/reports";
 
 export function PublicProfile() {
     const { user, profile, loading } = useAuth();
@@ -191,6 +193,15 @@ export function PublicProfile() {
                     py-8
                     mb-8`
                 } style={{ outlineColor: PROFILE_ACCENTS[userProfile.profileAppearance?.accent ?? "Default"] }}>
+                    {uid && canReport(currentUid, uid) && (
+                        <div className="absolute top-4 right-4">
+                            <ReportUserButton
+                                key={uid}
+                                targetUid={uid}
+                                targetName={userProfile.displayName ?? userProfile.username}
+                            />
+                        </div>
+                    )}
                     <div className="grid grid-cols-[1.5fr_3fr] gap-2 m-8">
                         <img 
                             src={userProfile?.avatarUrl ?? "../../favicon.svg"}

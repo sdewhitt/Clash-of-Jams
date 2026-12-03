@@ -748,10 +748,12 @@ service cloud.firestore {
       allow delete: if isSelf(resource.data.reviewerUid) || isAdmin();
     }
 
+    // Story #87: reports are filed through POST /api/v1/reports, which blocks
+    // self-reports and duplicates, so clients never create them directly. The
+    // reported player cannot read them, so they never learn who reported them.
     match /userReports/{reportId} {
       allow read: if isSelf(resource.data.reporterUid) || isAdmin();
-      allow create: if isSelf(request.resource.data.reporterUid)
-        && request.resource.data.state == 'open';
+      allow create: if false;
       allow update, delete: if isAdmin();
     }
 
