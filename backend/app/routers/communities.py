@@ -30,6 +30,11 @@ def _notify(tx, request_ref, recipient_uid, sender_uid, notification_type):
         "createdAt": firestore.SERVER_TIMESTAMP,
     })
 
+def _require_social_access(profile):
+    if not profile.exists or profile.to_dict().get("isSocialRestricted", False):
+        raise HTTPException(403, "Community participation is restricted")
+
+
 def _add_member(tx, community_ref, uid: str, *, owner=False) -> None:
     community_id = community_ref.id
     member_ref = community_ref.collection("members").document(uid)
@@ -37,6 +42,7 @@ def _add_member(tx, community_ref, uid: str, *, owner=False) -> None:
     public_ref = db.collection("publicProfile").document(uid)
 
     user = user_ref.get(transaction=tx)
+    _require_social_access(user)
     public_profile = public_ref.get(transaction=tx)
     if (
         not user.exists
@@ -88,6 +94,7 @@ def join_community(community_id: str, user: CurrentUserDep) -> Response:
 def _send_request(tx, community_id: str, actor_uid: str, outsider_uid: str) -> None:
     community_ref = db.collection("communities").document(community_id)
     request_ref = community_ref.collection("requests").document(f"{community_id}_{outsider_uid}")
+    _require_social_access(db.collection("users").document(actor_uid).get(transaction=tx))
     is_knock = actor_uid == outsider_uid
 
     if is_knock:

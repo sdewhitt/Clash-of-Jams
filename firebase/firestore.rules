@@ -613,8 +613,8 @@ service cloud.firestore {
 
       match /announcements/{announcementId} {
         allow read: if signedIn();
-        allow create: if isSelf(request.resource.data.announcerUid) && canPostAnnouncement(communityId, request.resource.data.announcerUid);
-        allow update: if canPostAnnouncement(communityId, request.auth.uid)
+        allow create: if isSelf(request.resource.data.announcerUid) && !isRestricted() && canPostAnnouncement(communityId, request.resource.data.announcerUid);
+        allow update: if !isRestricted() && canPostAnnouncement(communityId, request.auth.uid)
           && request.resource.data.diff(resource.data).affectedKeys()
             .hasOnly(['announcementTitle', 'announcement', 'announcementViewers']);
         allow delete: if canPostAnnouncement(communityId, request.auth.uid);
