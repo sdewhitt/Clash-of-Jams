@@ -3,7 +3,9 @@ from datetime import UTC, datetime
 from fastapi import APIRouter, HTTPException, Request
 from starlette.concurrency import run_in_threadpool
 
-from app.dependencies import RecentClaimsDep, VerifiedClaimsDep
+from app.dependencies import CurrentUserDep, RecentClaimsDep, VerifiedClaimsDep
+from app.firebase import get_firestore_client
+from app.services.community_membership import make_profile_private
 from app.services import account_deletion
 
 router = APIRouter(prefix="/account", tags=["account"])
@@ -40,3 +42,9 @@ def restore_account(claims: RecentClaimsDep):
         account_deletion.restore(claims["uid"], claims["auth_time"], now)
     except account_deletion.AccountDeletionError as error:
         raise HTTPException(409, str(error)) from error
+
+
+@router.post("/private-profile", status_code=204)
+def privatize_profile(user: CurrentUserDep):
+    db = get_firestore_client()
+    make_profile_private(db.transaction(), db, user.uid)

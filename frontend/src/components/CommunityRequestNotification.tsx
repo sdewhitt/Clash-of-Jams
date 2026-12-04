@@ -20,10 +20,8 @@ export function CommunityRequestNotification({activeUid, notification,}: Communi
     const [processing, setProcessing] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
-    const isInvitation = notification.notificationType  === "community_invitation_request_sent";
 
-    const memberUid = isInvitation ? notification.notifierUid : notification.notifiedUid;
-    const outsiderUid = isInvitation ? notification.notifiedUid : notification.notifierUid;
+    const outsiderUid = notification.notifiedUid;
 
     const communityId = notification.requestId.slice(0, -(outsiderUid.length + 1));
 
@@ -108,7 +106,7 @@ export function CommunityRequestNotification({activeUid, notification,}: Communi
             setProcessing(true);
             setError(null);
 
-            await acceptCommunityRequest(communityId, activeUid, memberUid, outsiderUid);
+            await acceptCommunityRequest(communityId, activeUid);
             await deleteNotification(notification.id ?? "");
         } catch (err) {
             console.error("Failed to accept community request:", err);
@@ -130,7 +128,7 @@ export function CommunityRequestNotification({activeUid, notification,}: Communi
             setProcessing(true);
             setError(null);
 
-            await declineCommunityRequest(communityId, activeUid, memberUid, outsiderUid);
+            await declineCommunityRequest(communityId, activeUid);
             await deleteNotification(notification.id ?? "");
         } catch (err) {
             console.error("Failed to decline community request:", err);

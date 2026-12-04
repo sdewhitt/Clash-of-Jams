@@ -10,6 +10,7 @@ from google.api_core.exceptions import NotFound
 from google.cloud.firestore import ArrayRemove, transactional
 from google.cloud.firestore_v1.base_query import FieldFilter
 
+from app.services.community_membership import memberships_for_user, remove_membership
 from app.config import get_settings
 from app.firebase import get_firestore_client
 
@@ -230,21 +231,35 @@ def _purge(db, uid):
         for review in _where(db.collection("scenarioReviews"), "scenarioId", "==", item.id):
             review.reference.delete()
         _erase_tree(item.reference)
+    @transactional
+    def revoke(tx, member_ref):
+        community_ref = member_ref.parent.parent
+        if member_ref.get(transaction=tx).exists:
+            exists = community_ref.get(transaction=tx).exists
+            remove_membership(tx, community_ref, member_ref, exists)
+
+    for member_ref in memberships_for_user(db, uid):
+        revoke(db.transaction(), member_ref)
     for collection, fields in owned.items():
         for field in fields:
             for item in _where(db.collection(collection), field, "==", uid):
+                if collection == "communities":
+                    item.reference.update({"deleting": True})
+                    for playlist in _where(db.collection("playlists"), "communityId", "==", item.id):
+                        playlist.reference.delete()
+                    for source in ("users", "publicProfile"):
+                        for profile in _where(db.collection(source), "communities", "array_contains", item.id):
+                            profile.reference.update({"communities": ArrayRemove([item.id])})
                 _erase_tree(item.reference)
 
     for collection, field in (("users", "friends"), ("publicProfile", "friends"),
-                              ("communities", "members"), ("friendRequests", "potentialFriends"),
+                              ("friendRequests", "potentialFriends"),
                               ("friendships", "friends")):
         for item in _where(db.collection(collection), field, "array_contains", uid):
             if collection in {"friendRequests", "friendships"}:
                 item.reference.delete()
             else:
                 item.reference.update({field: ArrayRemove([uid])})
-                if collection == "communities":
-                    item.reference.collection("members").document(uid).delete()
 
     for collection in ("users", "userSettings", "userPreferences", "userStatus",
                        "publicProfile", "matchmakingReservations"):

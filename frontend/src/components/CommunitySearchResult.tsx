@@ -11,7 +11,7 @@ interface CommunitySearchResultProps {
     member: boolean
 }
   
-export default function CommunitySearchResult({ community, activeUid, activeDisplayName, member, }: CommunitySearchResultProps) {
+export default function CommunitySearchResult({ community, activeUid, member, }: CommunitySearchResultProps) {
     const navigate = useNavigate();
     const initials = community.name?.charAt(0) || "?";
 
@@ -26,7 +26,7 @@ export default function CommunitySearchResult({ community, activeUid, activeDisp
             setJoining(true);
             setError(null);
 
-            await joinCommunity(community.id, activeUid, activeDisplayName);
+            await joinCommunity(community.id);
 
             navigate(`/community/${encodeURIComponent(community.id)}`, { replace: true });
         } catch (err) {
@@ -45,7 +45,7 @@ export default function CommunitySearchResult({ community, activeUid, activeDisp
             setLeaving(true);
             setError(null);
 
-            await leaveCommunity(community.id, activeUid);
+            await leaveCommunity(community.id);
 
             navigate(`/social/my_communities`);
         } catch (err) {

@@ -31,10 +31,18 @@ def fake_db(monkeypatch: pytest.MonkeyPatch) -> FakeFirestore:
     Applies to every test automatically; ask for it by name to seed or inspect the data.
     """
     import app.routers
-    from app.routers import ratings, scenarios
+    from app import firebase
     from app.services import account_deletion
 
     db = FakeFirestore()
+    monkeypatch.setattr(firebase, "get_firestore_client", lambda: db)
+    from app import main
+    from app.routers import account, communities, playlists, ratings, scenarios
+
+    monkeypatch.setattr(account, "get_firestore_client", lambda: db)
+    monkeypatch.setattr(account, "make_profile_private", account.make_profile_private.to_wrap)
+    monkeypatch.setattr(communities, "_create_community", communities._create_community.to_wrap)
+    monkeypatch.setattr(main, "get_firestore_client", lambda: db)
     monkeypatch.setattr(account_deletion, "get_firestore_client", lambda: db)
     for module_info in pkgutil.iter_modules(app.routers.__path__):
         module = importlib.import_module(f"app.routers.{module_info.name}")
@@ -44,6 +52,9 @@ def fake_db(monkeypatch: pytest.MonkeyPatch) -> FakeFirestore:
     monkeypatch.setattr(
         ratings, "upsert_review_transaction", ratings.upsert_review_transaction.to_wrap
     )
+    for name in ("_create_playlist", "_update_playlist", "_delete_playlist",
+                 "_add_scenario", "_remove_scenario", "_reorder_playlist"):
+        monkeypatch.setattr(playlists, name, getattr(playlists, name).to_wrap)
     # The public catalog cache would otherwise carry one test's scenarios into the next.
     monkeypatch.setattr(scenarios, "_public_catalog", None)
     return db

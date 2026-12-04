@@ -23,7 +23,10 @@ import type { CommunityRequest } from "@/lib/schema/types";
 import { getFriendName } from "@/lib/friendship/friendRequests";
 import { acceptCommunityRequest, declineCommunityRequest } from "@/lib/communities/communityRequests";
 
+import { PlaylistPanel } from "./Playlists";
+
 type CommunitySections =
+    | "playlists"
     | "announcements"
     | "elos"
     | "members"
@@ -31,6 +34,7 @@ type CommunitySections =
 
 const sections: { id: CommunitySections; label: string }[] = [
     { id: "announcements", label: "Announcements" },
+    { id: "playlists", label: "Playlists" },
     { id: "elos", label: "ELOs" },
     { id: "members", label: "Members" },
     { id: "settings", label: "Settings" },
@@ -418,6 +422,10 @@ function CommunityContent({selectedSetting, activeUid, community, members, membe
     }, [selectedSetting, community.id, instrument]);
 
     switch(selectedSetting) {
+        case "playlists":
+            if (memberLoading) return <p>Loading membership…</p>;
+            if (!currentMembership) return <p>Join this community to view its playlists.</p>;
+            return <PlaylistPanel key={community.id} communityId={community.id} canCreate={canReviewKnocks} />;
         case "announcements":
             return (
                 <div className="w-full h-full rounded-lg bg-radial from-accent-base-start via-accent-base-middle to-accent-base-end border-2 border-accent-start inset-shadow-sm">
@@ -728,8 +736,8 @@ function CommunityContent({selectedSetting, activeUid, community, members, membe
                                 <PendingKnocks
                                     key={`${community.id}:${activeUid}`}
                                     communityId={community.id}
-                                    onDecline={outsiderUid => declineCommunityRequest(community.id, activeUid, activeUid, outsiderUid)}
-                                    onAccept={outsiderUid => acceptCommunityRequest(community.id, activeUid, activeUid, outsiderUid)}
+                                    onAccept={outsiderUid => acceptCommunityRequest(community.id, outsiderUid)}
+                                    onDecline={outsiderUid => declineCommunityRequest(community.id, outsiderUid)}
                                 />
                             </div>
                         ) : (
@@ -1140,10 +1148,10 @@ export function UserCommunity() {
             throw new Error("Community information is unavailable.");
         }
     
-        if (uid === community.ownerUid) {
+        if (uid === community.ownerUid || role === "owner") {
             throw new Error("The community owner's role cannot be modified.");
         }
-    
+
         if (!communityId) {
             throw new Error("Invalid community ID.");
         }

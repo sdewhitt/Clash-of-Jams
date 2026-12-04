@@ -29,7 +29,7 @@ export function AddToPlaylist({ scenarioId }: AddToPlaylistProps) {
         setOpen(true)
         setMessage(null)
         try {
-            setPlaylists(await fetchMyPlaylists())
+            setPlaylists((await fetchMyPlaylists()).filter(p => !p.communityId || p.canEdit))
         } catch (err) {
             console.error(err)
             setMessage("Couldn't load your playlists.")

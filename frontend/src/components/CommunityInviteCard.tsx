@@ -124,7 +124,7 @@ export function CommunityInviteCard(props: CreateCommunityCardProps) {
             setSubmitting(true);
             setError(null);
 
-            await sendCommunityRequest(props.communityId, props.searcherUid, props.searcherUid, invitedUid);
+            await sendCommunityRequest(props.communityId, invitedUid);
         } catch (err) {
             console.error("Failed to create community:",  err );
 

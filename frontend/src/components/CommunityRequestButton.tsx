@@ -131,7 +131,7 @@ export default function CommunityRequestButton({ community, activeUid, outsiderU
                     disabled={disabled}
                     onClick={() =>
                         handleAction(() =>
-                            sendCommunityRequest(community.id, activeUid, null, activeUid)
+                            sendCommunityRequest(community.id, activeUid)
                         )
                     }
                     className={getButtonClass('primary')}
@@ -161,7 +161,7 @@ export default function CommunityRequestButton({ community, activeUid, outsiderU
                         disabled={disabled}
                         onClick={() =>
                             handleAction(() =>
-                                acceptCommunityRequest(community.id, activeUid, null, outsiderUid)
+                                acceptCommunityRequest(community.id, activeUid)
                             )
                         }
                         className={`
@@ -176,7 +176,7 @@ export default function CommunityRequestButton({ community, activeUid, outsiderU
                         disabled={disabled}
                         onClick={() =>
                             handleAction(() =>
-                                declineCommunityRequest(community.id, activeUid, null, outsiderUid)
+                                declineCommunityRequest(community.id, outsiderUid)
                             )
                         }
                         className={`

@@ -638,3 +638,33 @@ describe('deletes', () => {
     expect((await getDoc(ref)).exists()).toBe(false)
   })
 })
+
+it('restricts announcement changes to community managers and protects authorship', async () => {
+  const announcement = 'communities/jazz/announcements/welcome'
+  await seed(env(), [
+    ['communities/jazz', { ownerUid: ALICE }],
+    [`communities/jazz/members/${ALICE}`, { role: 'owner' }],
+    [announcement, { announcerUid: ALICE, announcement: 'Welcome' }],
+  ])
+  const owner = doc(as(env(), ALICE), announcement)
+  const outsider = doc(as(env(), BOB), announcement)
+  await assertFails(updateDoc(outsider, { announcement: 'Changed' }))
+  await assertFails(deleteDoc(outsider))
+  await assertFails(updateDoc(owner, { announcerUid: BOB }))
+  await assertSucceeds(updateDoc(owner, { announcement: 'Practice at six' }))
+  await assertSucceeds(deleteDoc(owner))
+})
+
+it('lets the owner republish a legacy private profile while protecting role and membership', async () => {
+  const legacy = { uid: ALICE, isProfilePublic: false, role: 'user' }
+  await seed(env(), [[path.user(ALICE), legacy]])
+  const owner = as(env(), ALICE)
+  const user = doc(owner, path.user(ALICE))
+  await assertFails(updateDoc(doc(as(env(), BOB), path.user(ALICE)), { isProfilePublic: true }))
+  await assertFails(updateDoc(user, { isProfilePublic: true, role: 'admin' }))
+  await assertFails(updateDoc(user, { isProfilePublic: true, communities: ['jazz'] }))
+  const batch = writeBatch(owner)
+  batch.update(user, { isProfilePublic: true })
+  batch.set(doc(owner, 'publicProfile', ALICE), { uid: ALICE, friends: [], communities: [] })
+  await assertSucceeds(batch.commit())
+})

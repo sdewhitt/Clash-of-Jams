@@ -19,9 +19,8 @@ export async function updatePreferredGenres( uid: string, publicGenres: boolean,
     const publicRef = doc(db, "publicProfile", uid);
 
     await runTransaction(db, async (transaction) => {
-        transaction.update(userRef, {preferredGenres: genres, updatedAt: serverTimestamp(),});
-
-        const docSnap = await getDoc(publicRef);
+        const docSnap = await transaction.get(publicRef);
+        transaction.set(userRef, {preferredGenres: genres, updatedAt: serverTimestamp()}, {merge: true});
         if (docSnap.exists()) {
             transaction.update(publicRef, { preferredGenres: publicGenres ? genres : [], });
         }

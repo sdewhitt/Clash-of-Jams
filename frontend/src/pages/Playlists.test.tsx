@@ -6,8 +6,8 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { Playlist } from '@/lib/playlists'
-import { Playlists } from '@/pages/Playlists'
-import { stubApi } from '@/test/api'
+import { PlaylistPanel, Playlists } from '@/pages/Playlists'
+import { callsTo, stubApi } from '@/test/api'
 import { renderAtRoute, signedIn } from '@/test/render'
 
 function playlist(id: string, overrides: Partial<Playlist> = {}): Playlist {
@@ -45,6 +45,18 @@ describe('Playlists', () => {
 
     expect(await screen.findByRole('button', { name: /Cooldowns.*1 scenario$/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Warmups.*Shared.*2 scenarios/ })).toBeInTheDocument()
+  })
+
+  it('shows a member the community list without a create action', async () => {
+    const fetchMock = stubApi({ '/playlists': { body: [playlist('Warmups', {
+      ownerUid: null, communityId: 'jazz', communityName: 'Jazz', canEdit: false,
+    })] } })
+    renderAtRoute(<PlaylistPanel communityId="jazz" canCreate={false} />, {
+      path: '/community/jazz', route: '/community/jazz', auth: signedIn(),
+    })
+    expect(await screen.findByRole('button', { name: /Warmups.*Jazz/ })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Create' })).toBeNull()
+    expect(callsTo(fetchMock, '/playlists')[0].get('communityId')).toBe('jazz')
   })
 
   it('opens a playlist', async () => {

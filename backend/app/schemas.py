@@ -326,8 +326,9 @@ PlaylistName = Annotated[str, StringConstraints(strip_whitespace=True, min_lengt
 
 class PlaylistCreate(ApiModel):
     name: PlaylistName
-    description: str = Field(default = "", max_length=200)
+    description: str = Field(default="", max_length=200)
     is_public: bool = False
+    community_id: str | None = Field(default=None, min_length=1, pattern=r"^[^/]+$")
 
 
 class PlaylistUpdate(ApiModel):
@@ -340,7 +341,10 @@ class PlaylistUpdate(ApiModel):
 class Playlist(ApiModel):
     """playlists/{playlistId}"""
     id: str
-    owner_uid: str
+    can_edit: bool = False
+    community_name: str | None = None
+    owner_uid: str | None = None
+    community_id: str | None = None
     name: str
     description: str
     is_public: bool
