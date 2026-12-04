@@ -9,6 +9,8 @@ import type { User } from 'firebase/auth'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 let announce: (user: User | null) => void = () => {}
+let storedProfile: Record<string, unknown> = { displayName: 'Ada', role: 'user' }
+const signOut = vi.fn(async () => {})
 
 vi.mock('firebase/auth', async (importOriginal) => ({
   ...(await importOriginal<typeof import('firebase/auth')>()),
@@ -16,15 +18,19 @@ vi.mock('firebase/auth', async (importOriginal) => ({
     announce = callback
     return () => {}
   }),
+  signOut: () => signOut(),
 }))
 
 vi.mock('firebase/firestore', async (importOriginal) => ({
   ...(await importOriginal<typeof import('firebase/firestore')>()),
   doc: (_db: unknown, ...segments: string[]) => ({ path: segments.join('/') }),
   onSnapshot: vi.fn(
-    (ref: { path: string }, next: (snapshot: { exists: () => boolean; data: () => unknown }) => void) => {
+    (
+      ref: { path: string },
+      next: (snapshot: { exists: () => boolean; data: () => unknown }) => void,
+    ) => {
       const profile = ref.path.startsWith('users/')
-      next({ exists: () => profile, data: () => profile ? { displayName: 'Ada', role: 'user' } : undefined })
+      next({ exists: () => profile, data: () => (profile ? storedProfile : undefined) })
       return () => {}
     },
   ),
@@ -41,6 +47,8 @@ function SessionProbe() {
 
 beforeEach(() => {
   announce = () => {}
+  storedProfile = { displayName: 'Ada', role: 'user' }
+  signOut.mockClear()
 })
 
 describe('AuthProvider', () => {
@@ -97,6 +105,34 @@ describe('AuthProvider', () => {
     expect(screen.getByText('loading')).toBeInTheDocument()
     act(() => announce({ uid: 'ada-uid' } as User))
 
+    expect(screen.getByText('signed in as ada-uid (Ada)')).toBeInTheDocument()
+  })
+
+  it('signs out a banned player and never hands their profile to the app', () => {
+    storedProfile = { displayName: 'Ada', role: 'user', isBanned: true }
+    render(
+      <AuthProvider>
+        <SessionProbe />
+      </AuthProvider>,
+    )
+
+    act(() => announce({ uid: 'ada-uid' } as User))
+
+    expect(signOut).toHaveBeenCalledTimes(1)
+    expect(screen.getByText('signed in as ada-uid (undefined)')).toBeInTheDocument()
+  })
+
+  it('leaves a restricted player signed in', () => {
+    storedProfile = { displayName: 'Ada', role: 'user', isSocialRestricted: true }
+    render(
+      <AuthProvider>
+        <SessionProbe />
+      </AuthProvider>,
+    )
+
+    act(() => announce({ uid: 'ada-uid' } as User))
+
+    expect(signOut).not.toHaveBeenCalled()
     expect(screen.getByText('signed in as ada-uid (Ada)')).toBeInTheDocument()
   })
 

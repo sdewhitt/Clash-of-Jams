@@ -370,3 +370,97 @@ class PlaylistEntry(ApiModel):
 class PlaylistDetail(Playlist):
     """playlist w/ each scenario looked up in play order"""
     entries: list[PlaylistEntry]
+
+
+class ReportReason(StrEnum):
+    HARASSMENT = "harassment"
+    HATE_SPEECH = "hate_speech"
+    INAPPROPRIATE_PROFILE = "inappropriate_profile"
+    CHEATING = "cheating"
+    SPAM = "spam"
+    OTHER = "other"
+
+
+class ReportCreate(ApiModel):
+    """POST /reports body, reporter is always the caller"""
+    target_uid: str = Field(min_length=1, max_length=128, pattern=r"^[^/]+$")
+    reason: ReportReason
+    description: str = Field(default="", max_length=500)
+
+
+class ReportReceipt(ApiModel):
+    """what goes back to reporter after creating report"""
+    id: str
+    target_uid: str
+    reason: ReportReason
+    state: str
+    created_at: datetime
+
+
+class ModerationKind(StrEnum):
+    """action values written by admin API"""
+    DISMISS = "dismiss"
+    RESTRICT = "restrict_social"
+    UNRESTRICT = "unrestrict_social"
+    BAN = "ban"
+    UNBAN = "unban"
+
+
+class UserModeration(StrEnum):
+    """the action taken by admin"""
+    RESTRICT = "restrict"
+    UNRESTRICT = "unrestrict"
+    BAN = "ban"
+    UNBAN = "unban"
+
+
+class ModerationNote(ApiModel):
+    """optional admin note to be kept in history"""
+    notes: str = Field(default="", max_length=500)
+
+
+class AdminReport(ApiModel):
+    """one report as seen by an admin (admin can see reporter)"""
+    id: str
+    reporter_uid: str
+    reporter_name: str
+    reason: str
+    description: str
+    state: str
+    created_at: datetime
+
+
+class ReportedUser(ApiModel):
+    """A player that has been reported w/ unresolved reports"""
+
+    uid: str
+    name: str
+    is_banned: bool
+    is_social_restricted: bool
+    reports: list[AdminReport]
+
+
+class ModeratedUser(ApiModel):
+    uid: str
+    name: str
+
+
+class ModerationRecord(ApiModel):
+    """one moderationActions doc w/ names looked up for dashboard"""
+
+    id: str
+    action: ModerationKind
+    moderator_uid: str
+    moderator_name: str
+    target_uid: str
+    target_name: str
+    report_id: str | None
+    notes: str
+    created_at: datetime
+
+
+class ModerationOverview(ApiModel):
+    """who is restricted / banned now and the most recent actions"""
+    restricted: list[ModeratedUser]
+    banned: list[ModeratedUser]
+    history: list[ModerationRecord]

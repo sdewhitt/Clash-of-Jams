@@ -23,6 +23,7 @@ import { SheetMusic } from '@/components/SheetMusic'
 import { addNotes } from '@/lib/chart/edits'
 import type { NoteInput } from '@/lib/chart/edits'
 import { chartDurationMs } from '@/lib/chart/notes'
+import { RESTRICTED_NOTICE, isSocialRestricted } from '@/lib/admin'
 import { useAuth } from '@/lib/auth/useAuth'
 import { downloadBytes, fileNameFor } from '@/lib/download'
 import { MIDI_ACCEPT, chartToMidi, midiTrackImport, readMidiUpload } from '@/lib/import/midiFile'
@@ -159,7 +160,9 @@ interface EditorPanelProps {
 }
 
 export function EditorPanel({ scenarioId, onSaved, onStartNew }: EditorPanelProps) {
-  const { user } = useAuth()
+  const { user, profile } = useAuth()
+  // Story #3: restricted players can't publish; firestore.rules refuse a public save.
+  const restricted = isSocialRestricted(profile)
   const uid = user?.uid ?? null
   const [draft, setDraft] = useState<ScenarioDraft>(emptyDraft)
   const [openId, setOpenId] = useState(scenarioId)
@@ -570,13 +573,25 @@ export function EditorPanel({ scenarioId, onSaved, onStartNew }: EditorPanelProp
                     edit({ ...draft, visibility: event.target.value as Visibility })
                   }
                   className={FIELD_CLASS}
+                  aria-describedby={restricted ? 'scenario-visibility-restricted' : undefined}
                 >
                   {VISIBILITIES.map((visibility) => (
-                    <option key={visibility} value={visibility}>
+                    <option
+                      key={visibility}
+                      value={visibility}
+                      disabled={restricted && visibility === 'public'}
+                    >
                       {VISIBILITY_LABELS[visibility]}
                     </option>
                   ))}
                 </select>
+                {restricted && (
+                  <p id="scenario-visibility-restricted" className="mt-1 text-xs text-muted">
+                    {draft.visibility === 'public'
+                      ? `${RESTRICTED_NOTICE} Make this scenario private or unlisted to save it.`
+                      : 'Your account is restricted, so you can’t publish scenarios right now.'}
+                  </p>
+                )}
               </div>
 
               <div className="sm:col-span-2">

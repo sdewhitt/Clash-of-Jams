@@ -7,8 +7,24 @@ import pkgutil
 import pytest
 from fastapi.testclient import TestClient
 
+import app.firebase
 from app.config import get_settings
 from tests.fake_firestore import FakeFirestore
+
+
+# Several routers build their Firestore client at import time (`db = get_firestore_client()`).
+# Swap the getter before any test imports them, so no test can create a real client or need
+# Google credentials. The fake_db fixture below then gives each test a fresh database.
+def _fake_firestore_client() -> FakeFirestore:
+    return FakeFirestore()
+
+
+def _refuse_real_firebase() -> None:
+    raise RuntimeError("Tests must not initialize Firebase with real credentials.")
+
+
+app.firebase.get_firestore_client = _fake_firestore_client
+app.firebase.ensure_firebase = _refuse_real_firebase
 
 
 @pytest.fixture

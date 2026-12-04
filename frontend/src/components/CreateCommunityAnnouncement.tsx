@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { RESTRICTED_NOTICE, isSocialRestricted } from "@/lib/admin";
+import { useAuth } from "@/lib/auth/useAuth";
 import { createPortal } from "react-dom";
 import { createCommunityAnnouncement } from "@/lib/communities/communityNotifications";
 
@@ -9,6 +11,8 @@ type CreateCommunityAnnouncementProps = {
 }
 
 export function CreateCommunityAnnouncement(props: CreateCommunityAnnouncementProps) {
+    // Story #3: say why instead of letting firestore.rules refuse the write.
+    const restricted = isSocialRestricted(useAuth().profile);
     const [announcementTitle, setAnnouncementTitle] = useState<string | null>(null);
     const [announcement, setAnnouncement] = useState<string | null>(null);
     const [announcementForAll, setAnnouncementForAll] = useState(true);
@@ -23,6 +27,7 @@ export function CreateCommunityAnnouncement(props: CreateCommunityAnnouncementPr
             setSubmitting(true);
             setError(null);
 
+            if (restricted) throw new Error(RESTRICTED_NOTICE);
             if (!announcementTitle || announcementTitle.trim().length == 0) {
                 throw new Error("Announcement title cannot be empty. Please enter title for the announcement.");
             }

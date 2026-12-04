@@ -34,6 +34,17 @@ Interactive docs at `/docs`, OpenAPI JSON at `/openapi.json`.
 | `ruff check .`  | Lint                   |
 | `ruff format .` | Format, write in place |
 
+### Coverage
+
+```bash
+pytest --cov                          # line + branch coverage, per file, in the terminal
+pytest --cov --cov-report=html        # browsable report in htmlcov/index.html
+```
+
+Coverage measures `app/` and `algs/` (config lives in `pyproject.toml` under
+`[tool.coverage.*]`). Tests marked `*_emulator.py` are skipped unless
+`FIRESTORE_EMULATOR_HOST` is set, so their code shows as uncovered in a plain run.
+
 ## Layout
 
 ```

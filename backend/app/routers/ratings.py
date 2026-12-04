@@ -4,7 +4,7 @@ from fastapi import APIRouter, HTTPException, status
 
 from app.dependencies import CurrentUserDep
 from app.schemas import Scenario, ScenarioReview, ReviewUpsert, Visibility, PublicReview
-from app.firebase import get_firestore_client, firestore
+from app.firebase import get_firestore_client, firestore, transactional
 from google.cloud.firestore_v1.base_query import FieldFilter
 
 
@@ -13,7 +13,7 @@ db = get_firestore_client()
 
 #TODO: fetch pfps and show them on each review and username ...
 
-@firestore.transactional
+@transactional
 def upsert_review_transaction(transaction, scenario_ref, review_ref, user_uid, payload: ReviewUpsert):
     scenario_doc = scenario_ref.get(transaction=transaction)
     review_doc = review_ref.get(transaction=transaction)

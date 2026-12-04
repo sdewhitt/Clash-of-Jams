@@ -7,12 +7,12 @@ from uuid import uuid4
 
 from firebase_admin import auth, storage
 from google.api_core.exceptions import NotFound
-from google.cloud.firestore import ArrayRemove, transactional
+from google.cloud.firestore import ArrayRemove
 from google.cloud.firestore_v1.base_query import FieldFilter
 
 from app.services.community_membership import memberships_for_user, remove_membership
 from app.config import get_settings
-from app.firebase import get_firestore_client
+from app.firebase import get_firestore_client, transactional
 
 ACCOUNTS = "accountDeletions"
 GRACE_PERIOD = timedelta(days=30)

@@ -628,7 +628,14 @@ export interface ModerationAction {
   reportId: string | null
   targetType: ModerationTargetType
   targetId: string
-  action: 'warn' | 'restrict_social' | 'ban' | 'unpublish' | 'dismiss'
+  action:
+    | 'warn'
+    | 'restrict_social'
+    | 'unrestrict_social'
+    | 'ban'
+    | 'unban'
+    | 'unpublish'
+    | 'dismiss'
   notes: string
   createdAt: Timestamp
 }
