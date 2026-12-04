@@ -1,4 +1,4 @@
-import { doc, serverTimestamp, updateDoc, setDoc, runTransaction, getDoc, } from 'firebase/firestore';
+import { doc, serverTimestamp, updateDoc, setDoc, runTransaction, } from 'firebase/firestore';
 import { type Theme } from "@/context/ThemeContext";
 import { PROFANE_USERNAME_MESSAGE, isProfaneUsername } from '@/lib/auth/profanity';
 import { db } from '@/lib/firebase';
@@ -92,9 +92,8 @@ export async function updateUserBio( uid: string, publicBio: boolean, bio: strin
     const publicRef = doc(db, "publicProfile", uid);
 
     await runTransaction(db, async (transaction) => {
-        transaction.update(userRef, {bio: bio, updatedAt: serverTimestamp})
-
-        const docSnap = await getDoc(publicRef);
+        const docSnap = await transaction.get(publicRef);
+        transaction.update(userRef, {bio, updatedAt: serverTimestamp()});
         if (docSnap.exists()) {
             transaction.update(publicRef, {bio: publicBio ? bio : "",});
         }

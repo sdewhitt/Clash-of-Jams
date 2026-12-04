@@ -580,7 +580,8 @@ export interface CommunityRequest {
 /** playlists/{playlistId} — written only by the backend's /playlists routes. */
 export interface Playlist {
   id: string
-  ownerUid: string
+  ownerUid: string | null
+  communityId?: string | null
   name: string
   description: string
   /** Shared: anyone signed in can open it, only the owner can change it. */

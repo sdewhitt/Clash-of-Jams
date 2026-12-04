@@ -78,7 +78,7 @@ export function PlaylistDetail() {
     }
   }
 
-  const isOwner = playlist !== null && playlist.ownerUid === user?.uid
+  const isOwner = playlist !== null && (playlist.canEdit ?? (playlist.ownerUid === user?.uid))
 
   function move(index: number, by: -1 | 1) {
     if (!playlist) return
@@ -286,7 +286,7 @@ function OwnerControls({
       </form>
 
       <div className="flex flex-wrap items-center gap-3">
-        <label className="flex cursor-pointer items-center gap-2">
+        {!playlist.communityId && <label className="flex cursor-pointer items-center gap-2">
           <input
             type="checkbox"
             checked={playlist.isPublic}
@@ -295,7 +295,7 @@ function OwnerControls({
             className="size-4"
           />
           Share with anyone who has the link
-        </label>
+        </label>}
         {playlist.isPublic && (
           <button type="button" onClick={() => void copyLink()} className={smallButtonClass}>
             {copied ? 'Link copied' : 'Copy link'}

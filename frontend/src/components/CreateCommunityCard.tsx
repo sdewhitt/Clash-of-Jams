@@ -64,7 +64,7 @@ export function CreateCommunityCard(props: CreateCommunityCardProps) {
             setError(null);
 
             if (restricted) throw new Error(RESTRICTED_NOTICE);
-            const communityId = await createCommunity(communityIcon ?? "", communityName ?? "", description ?? "", props.ownerUid, props.ownerDisplayName, isPublic);
+            const communityId = await createCommunity(communityIcon ?? "", communityName ?? "", description ?? "", isPublic);
 
             navigate(`/community/${encodeURIComponent(communityId)}`, { replace: true });
         } catch (err) {

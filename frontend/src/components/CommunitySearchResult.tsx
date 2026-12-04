@@ -13,7 +13,7 @@ interface CommunitySearchResultProps {
     member: boolean
 }
   
-export default function CommunitySearchResult({ community, activeUid, activeDisplayName, member, }: CommunitySearchResultProps) {
+export default function CommunitySearchResult({ community, activeUid, member, }: CommunitySearchResultProps) {
     const navigate = useNavigate();
     // Story #3: say why instead of letting firestore.rules refuse the write.
     const restricted = isSocialRestricted(useAuth().profile);
@@ -31,7 +31,7 @@ export default function CommunitySearchResult({ community, activeUid, activeDisp
             setError(null);
 
             if (restricted) throw new Error(RESTRICTED_NOTICE);
-            await joinCommunity(community.id, activeUid, activeDisplayName);
+            await joinCommunity(community.id);
 
             navigate(`/community/${encodeURIComponent(community.id)}`, { replace: true });
         } catch (err) {
@@ -50,7 +50,7 @@ export default function CommunitySearchResult({ community, activeUid, activeDisp
             setLeaving(true);
             setError(null);
 
-            await leaveCommunity(community.id, activeUid);
+            await leaveCommunity(community.id);
 
             navigate(`/social/my_communities`);
         } catch (err) {

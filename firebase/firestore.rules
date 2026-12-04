@@ -43,7 +43,9 @@ service cloud.firestore {
     function canPostAnnouncement(communityId, memberUid) {
       return signedIn()
         && exists(/databases/$(database)/documents/communities/$(communityId))
-        && get(/databases/$(database)/documents/communities/$(communityId)/members/$(memberUid)).data.role in ['owner', 'moderator'];
+        && exists(/databases/$(database)/documents/communities/$(communityId)/members/$(memberUid))
+        && (get(/databases/$(database)/documents/communities/$(communityId)).data.ownerUid == memberUid
+          || get(/databases/$(database)/documents/communities/$(communityId)/members/$(memberUid)).data.role == 'moderator');
     }
 
     function pairId(uidOne, uidTwo) {
@@ -94,10 +96,6 @@ service cloud.firestore {
 
     function unchanged(field) {
       return request.resource.data[field] == resource.data[field];
-    }
-
-    function changed(field) {
-      return request.resource.data[field] != resource.data[field];
     }
 
     function hasExactly(d, fields) {
@@ -204,22 +202,37 @@ service cloud.firestore {
         && request.resource.data.role == 'user'
         && request.resource.data.isBanned == false
         && request.resource.data.isSocialRestricted == false
+        && request.resource.data.communities.size() == 0
         && stampedNow(request.resource.data.createdAt);
-      // Roles and moderation flags are an admin's to change, whatever else the write
-      // touches; otherwise a friends/communities update could carry a self-promotion.
-      allow update: if signedIn() && isValidUser(request.resource.data)
+
+      // Older accounts may predate fields required by isValidUser.
+      allow update: if isSelf(uid)
+        && request.resource.data.isProfilePublic == true
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isProfilePublic']);
+
+      allow update: if signedIn()
+        && isValidUser(request.resource.data)
         && unchanged('uid')
         && unchanged('createdAt')
+        && unchanged('communities')
         && (
-            isAdmin()
-            || (unchanged('role') && unchanged('isBanned') && unchanged('isSocialRestricted'))
+          unchanged('isProfilePublic')
+          || request.resource.data.isProfilePublic == true
+          || resource.data.communities.size() == 0
         )
         && (
-            isAdmin()
-            || changed('friends')
-            || changed('communities')
-            || (isSelf(uid) && unchanged('friends'))
+          isAdmin()
+          || request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['friends'])
+          || (
+            isSelf(uid)
+            && unchanged('role')
+            && unchanged('isBanned')
+            && unchanged('isSocialRestricted')
+            && unchanged('friends')
+          )
         );
+
       allow delete: if isAdmin();
 
       // Ratings are readable for leaderboards. Sign-up creates one per
@@ -249,14 +262,23 @@ service cloud.firestore {
     }
 
     match /publicProfile/{uid} {
-        allow read: if true;
+      allow read: if true;
 
-        allow create, delete: if isSelf(uid) || isAdmin();
+      allow create: if (isSelf(uid) || isAdmin())
+        && request.resource.data.get('communities', []) == [];
 
-        allow update: if signedIn() && (changed('friends')
-            || changed('communities')
-            || isAdmin()
-            || isSelf(uid));
+      allow update: if signedIn()
+        && request.resource.data.get('communities', [])
+          == resource.data.get('communities', [])
+        && (
+          request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['friends'])
+          || isAdmin()
+          || isSelf(uid)
+        );
+
+      allow delete: if (isSelf(uid) || isAdmin())
+        && resource.data.get('communities', []) == [];
     }
 
     // Reservations are public so the sign-up form can check availability, and
@@ -574,37 +596,28 @@ service cloud.firestore {
 
     match /communities/{communityId} {
       allow read: if resource.data.isPublic == true || signedIn();
-      allow create: if isSelf(request.resource.data.ownerUid) && !isRestricted();
-      allow update: if (isSelf(resource.data.ownerUid) || isAdmin()) || (signedIn() && changed('memberCount'))
-      allow delete: if isSelf(resource.data.ownerUid) || isAdmin();
+      allow create, delete: if false;
 
-      
+      allow update: if signedIn()
+        && (isSelf(resource.data.ownerUid) || isAdmin())
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['communityIcon', 'description', 'isPublic'])
+        && request.resource.data.communityIcon is string
+        && request.resource.data.description is string
+        && request.resource.data.isPublic is bool;
+
       match /members/{uid} {
         allow read: if signedIn();
-
-        allow create: if signedIn() && (
-            (isSelf(uid) && !isRestricted())
-            || isSelf(
-                get(/databases/$(database)/documents/communities/$(communityId))
-                    .data.ownerUid
-            )
-            || isAdmin()
-        );
-
-        allow update, delete: if isSelf(uid)
-            || isSelf(
-                get(/databases/$(database)/documents/communities/$(communityId))
-                    .data.ownerUid
-            )
-            || isAdmin();
+        allow write: if false;
       }
 
       match /announcements/{announcementId} {
         allow read: if signedIn();
-        allow create: if isSelf(request.resource.data.announcerUid)
-          && canPostAnnouncement(communityId, request.resource.data.announcerUid)
-          && !isRestricted();
-        allow update, delete: if signedIn() || isAdmin();
+        allow create: if isSelf(request.resource.data.announcerUid) && !isRestricted() && canPostAnnouncement(communityId, request.resource.data.announcerUid);
+        allow update: if !isRestricted() && canPostAnnouncement(communityId, request.auth.uid)
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['announcementTitle', 'announcement', 'announcementViewers']);
+        allow delete: if canPostAnnouncement(communityId, request.auth.uid);
       }
 
       match /requests/{requestId} {
@@ -628,93 +641,6 @@ service cloud.firestore {
           );
         }
 
-        function canSendInvitation() {
-          return signedIn() && (
-            community().ownerUid == request.auth.uid
-            || exists(
-              /databases/$(database)/documents/communities/$(communityId)/members/$(request.auth.uid)
-            )
-          );
-        }
-
-        function validPendingRequest() {
-          let next = request.resource.data;
-          return signedIn()
-            && !isRestricted()
-            && next.keys().hasOnly([
-              'memberUid', 'outsiderUid', 'requestType', 'status', 'createdAt'
-            ])
-            && next.outsiderUid is string
-            && next.outsiderUid.size() > 0
-            && requestId == communityId + '_' + next.outsiderUid
-            && next.status == 'pending'
-            && next.createdAt == request.time
-            && (
-              (
-                next.requestType == 'community_knock_request'
-                && next.outsiderUid == request.auth.uid
-                && next.memberUid == null
-                && community().isPublic == false
-              )
-              || (
-                next.requestType == 'community_invitation_request'
-                && next.memberUid == request.auth.uid
-                && next.outsiderUid != request.auth.uid
-                && canSendInvitation()
-              )
-            );
-        }
-
-        function cancelsKnock() {
-          return isApplicantRequest()
-            && resource.data.outsiderUid == request.auth.uid
-            && resource.data.requestType == 'community_knock_request'
-            && resource.data.status == 'pending'
-            && request.resource.data.status == 'canceled'
-            && request.resource.data.diff(resource.data).affectedKeys()
-              .hasOnly(['status']);
-        }
-
-        function declinesKnock() {
-          return canReviewKnocks()
-            && resource.data.requestType == 'community_knock_request'
-            && resource.data.status == 'pending'
-            && request.resource.data.status == 'declined'
-            && request.resource.data.memberUid == request.auth.uid
-            && request.resource.data.diff(resource.data).affectedKeys()
-              .hasOnly(['status', 'memberUid']);
-        }
-
-        function acceptsKnock() {
-          return canReviewKnocks()
-            && resource.data.requestType == 'community_knock_request'
-            && resource.data.status == 'pending'
-            && request.resource.data.status == 'accepted'
-            && request.resource.data.memberUid == request.auth.uid
-        }
-
-        function declinesInvitation() {
-          return isApplicantRequest()
-            && resource.data.outsiderUid == request.auth.uid
-            && resource.data.requestType == 'community_invitation_request'
-            && resource.data.status == 'pending'
-            && request.resource.data.status == 'declined'
-        }
-
-        function acceptsInvitation() {
-          return isApplicantRequest()
-            && resource.data.outsiderUid == request.auth.uid
-            && resource.data.requestType == 'community_invitation_request'
-            && resource.data.status == 'pending'
-            && request.resource.data.status == 'accepted'
-        }
-
-        function reopensRequest() {
-          return resource.data.status in ['declined', 'canceled']
-            && request.resource.data.outsiderUid == resource.data.outsiderUid
-            && validPendingRequest();
-        }
-
         allow get: if isApplicantRequest()
           || canReviewKnocks()
           || (signedIn() && resource.data.memberUid == request.auth.uid);
@@ -723,27 +649,15 @@ service cloud.firestore {
           && resource.data.requestType == 'community_knock_request'
           && resource.data.status == 'pending';
 
-        allow create: if validPendingRequest();
-
-        allow update: if cancelsKnock()
-          || declinesKnock()
-          || acceptsKnock()
-          || declinesInvitation()
-          || acceptsInvitation()
-          || reopensRequest();
-
-        allow delete: if isAdmin()
-          || isSelf(
-                get(/databases/$(database)/documents/communities/$(communityId))
-                    .data.ownerUid
-            )
-          || isApplicantRequest();
+        allow create, update, delete: if false;
       }
     }
 
     // Writes go through the backend's /playlists routes, which check names and duplicates.
     match /playlists/{playlistId} {
-      allow read: if resource.data.isPublic == true || isSelf(resource.data.ownerUid);
+      allow read: if resource.data.get('communityId', null) == null
+        && (resource.data.isPublic == true || isSelf(resource.data.ownerUid));
+
       allow write: if false;
     }
 

@@ -163,7 +163,7 @@ describe('a restricted player', () => {
     )
   })
 
-  it('can still leave a community they are in', async () => {
+  it('must use the API to leave a community', async () => {
     await seedWorld(true)
     await seed(env(), [
       [
@@ -172,7 +172,7 @@ describe('a restricted player', () => {
       ],
     ])
 
-    await assertSucceeds(deleteDoc(doc(as(env(), ALICE), member(OPEN, ALICE))))
+    await assertFails(deleteDoc(doc(as(env(), ALICE), member(OPEN, ALICE))))
   })
 
   it('cannot lift their own restriction, even inside a communities update', async () => {
@@ -187,7 +187,12 @@ describe('a restricted player', () => {
 })
 
 describe('an unrestricted player', () => {
-  it.each(SOCIAL_WRITES)('is allowed: %s', async (write) => {
+  it.each(['createCommunity', 'joinCommunity', 'knock'] as const)('must use the API for %s', async write => {
+    await seedWorld(false)
+    await assertFails(socialWrites()[write]())
+  })
+
+  it.each(['announce', 'publishNew', 'publishDraft', 'review', 'editReview'] as const)('is allowed: %s', async (write) => {
     await seedWorld(false)
 
     await assertSucceeds(socialWrites()[write]())

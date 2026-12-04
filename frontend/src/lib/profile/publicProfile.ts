@@ -1,4 +1,5 @@
-import { doc, serverTimestamp, updateDoc, getDoc, deleteDoc, arrayRemove, runTransaction, } from 'firebase/firestore';
+import { apiFetch } from '@/lib/api';
+import { doc, setDoc, serverTimestamp, updateDoc, getDoc, runTransaction, } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import type { PublicProfile, UserSettings, UserStatus } from '@/lib/schema/types';
 import { COLLECTIONS } from '@/lib/schema/collections';
@@ -24,67 +25,23 @@ export async function updatePublicProfile( uid: string, savedUsername: string, p
     const userRef = doc(db, COLLECTIONS.users, uid);
     const docRef = doc(db, COLLECTIONS.publicProfile, uid);
 
+    const settingsRef = doc(db, COLLECTIONS.userSettings, uid);
+    const visibility = { publicBio: bio, publicInstrument: instrument, publicGenres: genres,
+        publicElos: elos, acceptingFriends, updatedAt: serverTimestamp() };
+
     if (!publicToggle) {
-        const userSnapshot = await getDoc(userRef);
-
-        if (userSnapshot.exists()) {
-            const userData = userSnapshot.data();
-
-            const friends: string[] = userData.friends ?? [];
-            const communities: string[] = userData.communities ?? [];
-
-            const ownedCommunities = await Promise.all(
-                communities.map(async (communityUid) => {
-                    const communityRef = doc( db, COLLECTIONS.communities, communityUid );
-                    const communitySnapshot = await getDoc(communityRef);
-
-                    if ( communitySnapshot.exists() && communitySnapshot.data().ownerUid === uid ) {
-                        return communityUid;
-                    }
-
-                    return null;
-                })
-            );
-
-            const ownedCommunityIds = ownedCommunities.filter((communityUid): communityUid is string => communityUid !== null);
-
-            if (ownedCommunityIds.length > 0) {
-                throw new Error(
-                    "You must transfer ownership of or delete your communities before making your profile private."
-                );
-            }
-
-            await Promise.all(
-                friends.map(async (friendUid) => {
-                    const friendRef = doc( db, COLLECTIONS.users, friendUid );
-                    const friendPublicRef = doc( db, COLLECTIONS.publicProfile, friendUid );
-
-                    await updateDoc(friendRef, { friends: arrayRemove(uid) });
-                    await updateDoc(friendPublicRef, { friends: arrayRemove(uid) });
-                })
-            );
-            
-            await Promise.all(
-                communities.map(async (communityUid) => {
-                    const communityRef = doc( db, COLLECTIONS.communities, communityUid );
-
-                    await updateDoc(communityRef, { members: arrayRemove(uid) });
-                })
-            );
-
-            await updateDoc(userRef, { isProfilePublic: false, friends: [], communities: [] });
-        }
-
-        await deleteDoc(docRef);
+        await apiFetch<void>('/account/private-profile', { method: 'POST' });
+        await setDoc(settingsRef, visibility, { merge: true });
         return;
     }
 
     await runTransaction(db, async (transaction) => {
         const snapshot = await transaction.get(docRef);
-        const settings = await transaction.get(doc(db, COLLECTIONS.userSettings, uid));
+        const settings = await transaction.get(settingsRef);
         const appearance = (settings.data() as UserSettings | undefined)?.profileAppearance ?? DEFAULT_APPEARANCE;
 
-        transaction.update(userRef, {isProfilePublic: publicToggle})
+        transaction.set(settingsRef, visibility, { merge: true });
+        transaction.update(userRef, {isProfilePublic: true});
 
         transaction.set(docRef, {
             ...(snapshot.exists() ? {} : { friends: [], communities: [] }),
