@@ -3,6 +3,7 @@ router talks to an in-memory Firestore instead of the real database."""
 
 import importlib
 import pkgutil
+import sys
 
 import pytest
 from fastapi.testclient import TestClient
@@ -15,8 +16,12 @@ from tests.fake_firestore import FakeFirestore
 # Several routers build their Firestore client at import time (`db = get_firestore_client()`).
 # Swap the getter before any test imports them, so no test can create a real client or need
 # Google credentials. The fake_db fixture below then gives each test a fresh database.
+_test_db = FakeFirestore()
+
+
 def _fake_firestore_client() -> FakeFirestore:
-    return FakeFirestore()
+    # FastAPI keys dependency overrides by callable identity.
+    return _test_db
 
 
 def _refuse_real_firebase() -> None:
@@ -47,11 +52,10 @@ def fake_db(monkeypatch: pytest.MonkeyPatch) -> FakeFirestore:
     Applies to every test automatically; ask for it by name to seed or inspect the data.
     """
     import app.routers
-    from app import firebase
     from app.services import account_deletion
 
     db = FakeFirestore()
-    monkeypatch.setattr(firebase, "get_firestore_client", lambda: db)
+    monkeypatch.setattr(sys.modules[__name__], "_test_db", db)
     from app import main
     from app.routers import account, communities, playlists, ratings, scenarios
 

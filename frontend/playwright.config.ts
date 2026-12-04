@@ -43,8 +43,8 @@ export default defineConfig({
     {
       command:
         process.platform === 'win32'
-          ? '.venv\\Scripts\\python.exe scripts/serve_ui_tests.py'
-          : '.venv/bin/python scripts/serve_ui_tests.py',
+          ? '.venv\\Scripts\\python.exe -m scripts.serve_ui_tests'
+          : '.venv/bin/python -m scripts.serve_ui_tests',
       cwd: resolve('../backend'),
       url: TEST_ENV.apiURL + '/health',
       env: {
