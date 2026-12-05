@@ -601,9 +601,10 @@ service cloud.firestore {
       allow update: if signedIn()
         && (isSelf(resource.data.ownerUid) || isAdmin())
         && request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['communityIcon', 'description', 'isPublic', 'moderatorsCanBanMembers', 'membersCanEditPlaylists'])
-        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['moderatorsCanBanMembers', 'membersCanEditPlaylists'])
+          .hasOnly(['communityIcon', 'description', 'isPublic', 'membersCanInviteNewMembers', 'moderatorsCanBanMembers', 'membersCanEditPlaylists'])
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['membersCanInviteNewMembers', 'moderatorsCanBanMembers', 'membersCanEditPlaylists'])
             || isSelf(resource.data.ownerUid))
+        && request.resource.data.get('membersCanInviteNewMembers', false) is bool
         && request.resource.data.get('moderatorsCanBanMembers', false) is bool
         && request.resource.data.get('membersCanEditPlaylists', false) is bool
         && request.resource.data.communityIcon is string

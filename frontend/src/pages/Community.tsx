@@ -241,6 +241,7 @@ function CommunityContent({selectedSetting, activeUid, community, members, membe
     const [description, setDescription] = useState<string>(community.description);
     const [isPublic, setIsPublic] = useState(community.isPublic);
 
+    const [membersCanInviteNewMembers, setMembersCanInviteNewMembers] = useState(community.membersCanInviteNewMembers === true);
     const [moderatorsCanBanMembers, setModeratorsCanBanMembers] = useState(community.moderatorsCanBanMembers === true);
     const [membersCanEditPlaylists, setMembersCanEditPlaylists] = useState(community.membersCanEditPlaylists === true);
 
@@ -274,6 +275,7 @@ function CommunityContent({selectedSetting, activeUid, community, members, membe
     const currentMembership = members.find( (member) => member.uid === activeUid );
     const memberRole = currentMembership?.role;
 
+    const canInviteMembers = (memberRole === "owner" || memberRole === "moderator") || (memberRole === "member" && community.membersCanInviteNewMembers === true);
     const canReviewKnocks = community.ownerUid === activeUid || memberRole === "moderator";
     const showingPending = canReviewKnocks && membersView === "pending";
 
@@ -329,7 +331,7 @@ function CommunityContent({selectedSetting, activeUid, community, members, membe
                 setSubmitting(true);
                 setError(null);
     
-                await updateCommunity(community.id, communityIcon ?? "", description, isPublic, { moderatorsCanBanMembers, membersCanEditPlaylists });
+                await updateCommunity(community.id, communityIcon ?? "", description, isPublic, { membersCanInviteNewMembers, moderatorsCanBanMembers, membersCanEditPlaylists });
                 refreshData();
             } catch (error) {
                 console.error("Failed to update member role:", error);
@@ -348,6 +350,7 @@ function CommunityContent({selectedSetting, activeUid, community, members, membe
             setCommunityIcon(community.communityIcon);
             setDescription(community.description);
             setIsPublic(community.isPublic);
+            setMembersCanInviteNewMembers(community.membersCanInviteNewMembers === true);
             setModeratorsCanBanMembers(community.moderatorsCanBanMembers === true);
             setMembersCanEditPlaylists(community.membersCanEditPlaylists === true);
         }
@@ -685,15 +688,15 @@ function CommunityContent({selectedSetting, activeUid, community, members, membe
         case "members":
             return (
                 <div className="w-full h-full rounded-lg bg-radial from-accent-base-start via-accent-base-middle to-accent-base-end border-2 border-accent-start inset-shadow-sm">
-                    <div className="flex flex-col gap-4 m-6">
+                    <div className="flex h-full min-h-0 flex-col gap-2 p-2 sm:gap-4 sm:p-6">
                         {canReviewKnocks && (
-                            <div role="group" aria-label="Friend list view" className="flex flex-row items-center gap-4 mx-6">
+                            <div role="group" aria-label="Friend list view" className="grid shrink-0 grid-cols-2 items-stretch gap-2 sm:mx-6">
                                 <button
                                     type="button"
                                     aria-pressed={membersView === "members"}
                                     onClick={() => setMembersView("members")}
                                     className={`
-                                        w-1/2
+                                        min-w-0
                                         rounded-lg 
                                         px-4 py-2 
                                         bg-linear-to-b
@@ -720,7 +723,7 @@ function CommunityContent({selectedSetting, activeUid, community, members, membe
                                     aria-pressed={membersView === "pending"}
                                     onClick={() => setMembersView("pending")}
                                     className={`
-                                        w-1/2
+                                        min-w-0
                                         rounded-lg
                                         px-4 py-2
                                         bg-linear-to-b
@@ -745,7 +748,7 @@ function CommunityContent({selectedSetting, activeUid, community, members, membe
                             </div>
                         )}
                         {showingPending ? (
-                            <div className="overflow-y-auto overscroll-contain">
+                            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
                                 <PendingKnocks
                                     key={`${community.id}:${activeUid}`}
                                     communityId={community.id}
@@ -754,20 +757,20 @@ function CommunityContent({selectedSetting, activeUid, community, members, membe
                                 />
                             </div>
                         ) : (
-                            <div className="flex flex-col gap-4">
-                                {memberLoading && (
-                                    <div className="flex min-h-screen flex-col items-center justify-center gap-4">
-                                        <div className="h-12 w-12 animate-spin rounded-full border-4 border-accent-start border-t-transparent" />
-                            
-                                        <h1 className="text-3xl font-bold text-ink">
-                                            Loading members...
-                                        </h1>
-                                    </div>
-                                )}
-                                {memberError && (
-                                    <p role="alert">{memberError}</p>
-                                )}
-                                <div className="flex flex-col overflow-y-auto overscroll-contain gap-2">
+                            <div className="flex min-h-0 flex-1 flex-col gap-4">
+                                <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain [&>*]:shrink-0">
+                                    {memberLoading && (
+                                        <div className="flex min-h-full flex-col items-center justify-center gap-4">
+                                            <div className="h-12 w-12 animate-spin rounded-full border-4 border-accent-start border-t-transparent" />
+
+                                            <h1 className="text-3xl font-bold text-ink">
+                                                Loading members...
+                                            </h1>
+                                        </div>
+                                    )}
+                                    {memberError && (
+                                        <p role="alert">{memberError}</p>
+                                    )}
                                     {!memberLoading && !memberError && (
                                         members.map((member) => {
                                             const isCommunityOwner = member.uid === community.ownerUid;
@@ -786,7 +789,7 @@ function CommunityContent({selectedSetting, activeUid, community, members, membe
                                                     }}
                                                     className="
                                                         rounded-lg
-                                                        flex flex-row
+                                                        flex min-w-0 flex-wrap
                                                         items-center
                                                         justify-between
                                                         gap-4
@@ -795,13 +798,13 @@ function CommunityContent({selectedSetting, activeUid, community, members, membe
                                                         via-accent-middle
                                                         to-accent-end
                                                         border border-line
-                                                        py-3 px-6
+                                                        p-3 sm:px-6
                                                         cursor-pointer
                                                         transition
                                                         hover:brightness-110
                                                     "
                                                 >
-                                                    <div className="flex flex-col min-w-0">
+                                                    <div className="flex min-w-0 flex-[1_1_12rem] flex-col">
                                                         <div className="text-xl font-semibold truncate">
                                                             {member.userDisplayName}
                                                         </div>
@@ -812,7 +815,7 @@ function CommunityContent({selectedSetting, activeUid, community, members, membe
                                                         </div>
                                                     </div>
 
-                                                    <div className="flex flex-row gap-4">
+                                                    <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
                                                         {currentMembership && member.uid !== activeUid && (
                                                             <button
                                                                 type="button"
@@ -827,7 +830,7 @@ function CommunityContent({selectedSetting, activeUid, community, members, membe
                                                                     shrink-0
                                                                     inline-flex
                                                                     items-center
-                                                                    justify-centers
+                                                                    justify-center
                                                                     px-4 py-2
                                                                     rounded-full
                                                                     border-2 border-ink
@@ -954,26 +957,28 @@ function CommunityContent({selectedSetting, activeUid, community, members, membe
                                     
                                     )}
                                 </div>
-                                <button
-                                    type="button"
-                                    onClick={() => setShowInviteMembers(true)}
-                                    className={`
-                                        w-fill
-                                        rounded-lg
-                                        border border-line
-                                        bg-radial
-                                        from-contrast-start
-                                        via-contrast-middle
-                                        to-contrast-end
-                                        text-lg font-semibold
-                                        hover:brightness-110
-                                        active:brightness-90
-                                        active:scale-99
-                                        p-2
-                                    `}
-                                >
-                                    + Invite Users to {community.name}
-                                </button>
+                                {canInviteMembers && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowInviteMembers(true)}
+                                        className={`
+                                            w-full shrink-0
+                                            rounded-lg
+                                            border border-line
+                                            bg-radial
+                                            from-contrast-start
+                                            via-contrast-middle
+                                            to-contrast-end
+                                            text-lg font-semibold
+                                            hover:brightness-110
+                                            active:brightness-90
+                                            active:scale-99
+                                            p-2
+                                        `}
+                                    >
+                                        + Invite Users to {community.name}
+                                    </button>
+                                )}
                             </div>
                         )}
                     </div>
@@ -992,7 +997,7 @@ function CommunityContent({selectedSetting, activeUid, community, members, membe
                 <div className="w-full h-full rounded-lg bg-radial from-accent-base-start via-accent-base-middle to-accent-base-end border-2 border-accent-start inset-shadow-sm overflow-scroll overscroll-contain">
                     <div className="flex flex-col items-center gap-4 m-6">
                         <div className="flex flex-col gap-2">
-                            <div className="w-full flex text-left text-md font-medium text-accent-start select-none">
+                            <div className="w-full flex text-left text-lg font-medium text-accent-start select-none">
                                 Community Icon:
                             </div>
                             <div className="relative h-36 w-36">
@@ -1021,7 +1026,7 @@ function CommunityContent({selectedSetting, activeUid, community, members, membe
                         <div className="w-full flex flex-col gap-2">
                             <label
                                 htmlFor="communityDescription"
-                                className="text-md font-medium text-accent-start select-none"
+                                className="text-lg font-medium text-accent-start select-none"
                             >
                                 Community Description:
                             </label>
@@ -1054,7 +1059,7 @@ function CommunityContent({selectedSetting, activeUid, community, members, membe
                         <div className="w-full flex flex-col gap-2">
                             <label
                                 htmlFor="communityPublicity"
-                                className="text-md font-medium text-accent-start select-none"
+                                className="text-lg font-medium text-accent-start select-none"
                             >
                                 Community Publicity:
                             </label>
@@ -1088,8 +1093,12 @@ function CommunityContent({selectedSetting, activeUid, community, members, membe
                         </div>
 
                         {community.ownerUid === activeUid && (
-                            <fieldset className="flex flex-col gap-3" disabled={submitting}>
-                                <legend className="font-semibold">Community permissions</legend>
+                            <fieldset className="w-full flex flex-col gap-2" disabled={submitting}>
+                                <legend className="text-lg font-medium text-accent-start select-none">Community Permissions:</legend>
+                                <label className="flex items-center gap-2">
+                                    <input type="checkbox" checked={membersCanInviteNewMembers} onChange={event => setMembersCanInviteNewMembers(event.target.checked)} />
+                                    Allow existing members to invite new members
+                                </label>
                                 <label className="flex items-center gap-2">
                                     <input type="checkbox" checked={moderatorsCanBanMembers} onChange={event => setModeratorsCanBanMembers(event.target.checked)} />
                                     Allow moderators to ban general members
@@ -1277,7 +1286,7 @@ export function UserCommunity() {
     }, [communityId, profile?.uid]);
 
     return (
-        <main className="h-screen flex flex-col overflow-hidden">
+        <main className="h-dvh flex flex-col overflow-hidden">
             <header className={`
                 shrink-0
                 flex items-center justify-between 
@@ -1340,7 +1349,7 @@ export function UserCommunity() {
             )}
 
             {community && members && user && profile && (
-                <div className="flex flex-col mx-12 my-6">
+                <div className="flex min-h-0 min-w-0 flex-1 flex-col mx-2 my-2 sm:mx-6 lg:mx-12 lg:my-6">
                     <div className="
                         flex flex-row items-center
                         gap-6
@@ -1352,7 +1361,7 @@ export function UserCommunity() {
                                 src={community.communityIcon}
                                 alt=""
                                 className="
-                                    ml-6 h-32 w-32
+                                    sm:ml-6 size-14 md:size-32
                                     rounded-full
                                     object-cover
                                     outline-4 outline-accent-start
@@ -1360,9 +1369,9 @@ export function UserCommunity() {
                             />
                         ) : (
                             <div className="
-                                ml-6 shrink-0
+                                sm:ml-6 shrink-0
                                 flex justify-center items-center
-                                h-32 w-32
+                                size-14 md:size-32
                                 rounded-full
                                 bg-accent-base-start
                                 text-4xl font-semibold text-ink
@@ -1371,12 +1380,12 @@ export function UserCommunity() {
                             </div>
                         )}
 
-                        <h1 className="text-6xl font-bold text-accent-start">
+                        <h1 className="min-w-0 truncate text-3xl md:text-6xl font-bold text-accent-start">
                             {community.name}
                         </h1>
                     </div>
 
-                    <nav className="flex w-full items-stretch rounded-b-lg">
+                    <nav className="flex w-full shrink-0 items-stretch overflow-x-auto rounded-b-lg">
                         {sections.map((section) => {
                             const isSelected = selectedSetting === section.id;
                             if ((section.id !== 'settings') || ((profile.uid === community.ownerUid) && (section.id === 'settings'))) {
@@ -1418,7 +1427,7 @@ export function UserCommunity() {
                         })}
                     </nav>
 
-                    <div className="flex-1 min-h-0 overflow-y-auto p-6 mx-2 my-2">
+                    <div className="flex-1 min-h-0 min-w-0 overflow-y-auto p-1 sm:p-3 lg:p-6">
                         <CommunityContent
                             selectedSetting={selectedSetting}
                             activeUid={profile.uid}

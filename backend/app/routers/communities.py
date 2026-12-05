@@ -348,7 +348,7 @@ def _create_community(tx, uid: str, payload: CommunityCreate):
     tx.create(ref, {
         "id": community_id, "name": name, "communityIcon": payload.community_icon.strip(),
         "description": payload.description.strip(), "ownerUid": uid, "memberCount": 1,
-        "moderatorsCanBanMembers": False, "membersCanEditPlaylists": False,
+        "moderatorsCanBanMembers": False, "membersCanEditPlaylists": False, "membersCanInviteNewMembers": False,
         "isPublic": payload.is_public, "createdAt": firestore.SERVER_TIMESTAMP,
     })
     visibility = "public" if payload.is_public else "private"

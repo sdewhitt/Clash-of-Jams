@@ -47,7 +47,7 @@ export function createCommunity(communityIcon: string, name: string, description
     })
 }
 
-export async function updateCommunity(communityId: string, communityIcon: string, communityDescription: string, isPublic: boolean, permissions?: { moderatorsCanBanMembers: boolean; membersCanEditPlaylists: boolean }) {
+export async function updateCommunity(communityId: string, communityIcon: string, communityDescription: string, isPublic: boolean, permissions?: { membersCanInviteNewMembers: boolean; moderatorsCanBanMembers: boolean; membersCanEditPlaylists: boolean }) {
     if (communityIcon.trim().length === 0) {
         throw new Error('Community icon cannot be empty for community creation');    
     }
