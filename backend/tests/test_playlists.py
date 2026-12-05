@@ -321,3 +321,16 @@ def test_community_playlist_follows_current_membership(client, fake_db, me):
     fake_db.docs.pop(member_path)
     assert client.get(path).status_code == 404
     assert client.get(PLAYLISTS, params={"includeCommunity": True}).json() == []
+
+
+def test_general_member_playlist_permission(client, fake_db, me):
+    community = {"name": "Jazz", "ownerUid": "founder"}
+    fake_db.put("communities/jazz", {**community, "membersCanEditPlaylists": True})
+    fake_db.put(f"communities/jazz/members/{me}", {"uid": me, "role": "member"})
+    playlist = create(client, communityId="jazz")
+    path = f"{PLAYLISTS}/{playlist['id']}"
+    assert client.patch(path, json={"name": "Friday"}).status_code == 200
+    assert client.delete(path).status_code == 403
+    fake_db.put("communities/jazz", community)
+    assert client.patch(path, json={"name": "Saturday"}).status_code == 403
+    assert client.post(PLAYLISTS, json={"name": "Sunday", "communityId": "jazz"}).status_code == 403

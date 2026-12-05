@@ -11,6 +11,7 @@ export interface Playlist extends Omit<StoredPlaylist, 'createdAt' | 'updatedAt'
   createdAt: string
   updatedAt: string
   canEdit?: boolean
+  canDelete?: boolean
   communityName?: string | null
 }
 

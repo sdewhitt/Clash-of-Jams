@@ -541,6 +541,8 @@ export interface FriendRequest {
 
 /** communities/{communityId} */
 export interface Community {
+  moderatorsCanBanMembers?: boolean
+  membersCanEditPlaylists?: boolean
   id: string
   name: string
   communityIcon: string

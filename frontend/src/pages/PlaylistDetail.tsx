@@ -302,7 +302,7 @@ function OwnerControls({
           </button>
         )}
 
-        <div className="ml-auto flex items-center gap-2">
+        {(playlist.canDelete ?? !playlist.communityId) && <div className="ml-auto flex items-center gap-2">
           {confirmingDelete ? (
             <>
               <span className="text-sm">Delete this playlist?</span>
@@ -331,7 +331,7 @@ function OwnerControls({
               Delete playlist
             </button>
           )}
-        </div>
+        </div>}
       </div>
     </section>
   )

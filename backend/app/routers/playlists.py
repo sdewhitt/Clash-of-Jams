@@ -29,11 +29,9 @@ def _create_playlist(tx, playlist_ref, uid: str, payload: PlaylistCreate) -> Pla
     owner_uid = uid
 
     if payload.community_id is not None:
-        community, membership = require_membership(
-            db, payload.community_id, uid, transaction=tx
-        )
-        if community["ownerUid"] != uid and membership["role"] != "moderator":
-            raise HTTPException(403, "Only owners and moderators can create community playlists")
+        access = _community_access(payload.community_id, uid, tx)
+        if not access["canEdit"]:
+            raise HTTPException(403, "You cannot create playlists in this community")
         if payload.is_public:
             raise HTTPException(400, "Community playlists are members-only")
 
@@ -51,7 +49,8 @@ def _create_playlist(tx, playlist_ref, uid: str, payload: PlaylistCreate) -> Pla
         created_at=now,
         updated_at=now,
     )
-    tx.create(playlist_ref, playlist.model_dump(by_alias=True, exclude={"can_edit", "community_name"}))
+    tx.create(playlist_ref, playlist.model_dump(by_alias=True, exclude={"can_edit", "can_delete", "community_name"}))
+    playlist.can_delete = owner_uid is not None or access["canDelete"]
     playlist.can_edit = True
     return playlist
 
@@ -71,7 +70,7 @@ def list_my_playlists(
     playlists = []
     if community_id is None:
         own = collection.where(filter=FieldFilter("ownerUid", "==", user.uid)).stream()
-        playlists.extend(Playlist.model_validate({**doc.to_dict(), "canEdit": True})
+        playlists.extend(Playlist.model_validate({**doc.to_dict(), "canEdit": True, "canDelete": True})
                          for doc in own if not doc.to_dict().get("communityId"))
     ids = [community_id] if community_id is not None else []
     if include_community and community_id is None:
@@ -93,8 +92,12 @@ def list_my_playlists(
 
 def _community_access(cid, uid, tx=None):
     community, member = require_membership(db, cid, uid, transaction=tx)
-    return {"communityName": community["name"],
-            "canEdit": community["ownerUid"] == uid or member["role"] == "moderator"}
+    manager = community["ownerUid"] == uid or member["role"] == "moderator"
+    return {
+        "communityName": community["name"],
+        "canEdit": manager or (member["role"] == "member" and community.get("membersCanEditPlaylists") is True),
+        "canDelete": manager,
+    }
 
 
 @router.get("/{playlist_id}")
@@ -125,7 +128,9 @@ def delete_playlist(playlist_id: str, user: CurrentUserDep) -> None:
 
 @firestore.transactional
 def _delete_playlist(tx, playlist_id, uid):
-    _owned(playlist_id, uid, tx)
+    playlist = _owned(playlist_id, uid, tx)
+    if playlist.get("communityId") and not playlist["canDelete"]:
+        raise HTTPException(403, "Only owners and moderators can delete community playlists")
     tx.delete(db.collection("playlists").document(playlist_id))
 
 
@@ -210,7 +215,7 @@ def _readable(playlist_id: str, uid: str, tx=None) -> dict:
             return {**playlist, **_community_access(playlist["communityId"], uid, tx)}
         owner = playlist["ownerUid"] == uid
         if owner or playlist["isPublic"]:
-            return {**playlist, "canEdit": owner}
+            return {**playlist, "canEdit": owner, "canDelete": owner}
     raise HTTPException(404, "Playlist not found")
 
 
