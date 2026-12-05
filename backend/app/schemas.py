@@ -342,6 +342,7 @@ class Playlist(ApiModel):
     """playlists/{playlistId}"""
     id: str
     can_edit: bool = False
+    can_delete: bool = False
     community_name: str | None = None
     owner_uid: str | None = None
     community_id: str | None = None

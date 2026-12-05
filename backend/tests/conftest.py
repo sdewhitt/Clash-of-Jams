@@ -61,7 +61,7 @@ def fake_db(monkeypatch: pytest.MonkeyPatch) -> FakeFirestore:
 
     monkeypatch.setattr(account, "get_firestore_client", lambda: db)
     monkeypatch.setattr(account, "make_profile_private", account.make_profile_private.to_wrap)
-    for name in ("_create_community", "_join_public_community", "_send_request", "_resolve_request", "_leave_community"):
+    for name in ("_create_community", "_join_public_community", "_send_request", "_resolve_request", "_leave_community", "_ban_community_member", "_unban_community_member"):
         monkeypatch.setattr(communities, name, getattr(communities, name).to_wrap)
     monkeypatch.setattr(main, "get_firestore_client", lambda: db)
     monkeypatch.setattr(account_deletion, "get_firestore_client", lambda: db)

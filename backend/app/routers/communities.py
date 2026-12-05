@@ -11,6 +11,7 @@ from app.services.community_membership import remove_membership, require_members
 
 KNOCK = "community_knock_request"
 INVITATION = "community_invitation_request"
+BANISHMENT = "community_ban"
 
 class MemberRoleUpdate(BaseModel):
     role: Literal["member", "moderator"]
@@ -40,6 +41,11 @@ def _add_member(tx, community_ref, uid: str, *, owner=False) -> None:
     member_ref = community_ref.collection("members").document(uid)
     user_ref = db.collection("users").document(uid)
     public_ref = db.collection("publicProfile").document(uid)
+
+    if not owner:
+        request = community_ref.collection("requests").document(f"{community_id}_{uid}").get(transaction=tx)
+        if request.exists and request.to_dict().get("requestType") == BANISHMENT:
+            raise HTTPException(403, "This user is banned from the community")
 
     user = user_ref.get(transaction=tx)
     _require_social_access(user)
@@ -222,6 +228,78 @@ def leave_community(community_id: str, user: CurrentUserDep) -> Response:
 
 
 @firestore.transactional
+def _ban_community_member(tx, community_id, actor_uid, target_uid):
+    community, actor = require_membership(db, community_id, actor_uid, transaction=tx)
+    is_owner = community["ownerUid"] == actor_uid
+    if not is_owner and not (actor["role"] == "moderator" and community.get("moderatorsCanBanMembers") is True):
+        raise HTTPException(403, "You cannot ban members in this community")
+    if target_uid == community["ownerUid"]:
+        raise HTTPException(400, "The owner cannot be banned from their community")
+
+    community_ref = db.collection("communities").document(community_id)
+    member_ref = community_ref.collection("members").document(target_uid)
+    request_ref = community_ref.collection("requests").document(f"{community_id}_{target_uid}")
+    
+    target = member_ref.get(transaction=tx)
+    if not is_owner and target.exists and target.to_dict().get("role") != "member":
+        raise HTTPException(403, "Moderators can only ban general members")
+    if not target.exists:
+        previous = request_ref.get(transaction=tx)
+        if previous.exists and previous.to_dict().get("requestType") == BANISHMENT:
+            return
+        raise HTTPException(404, "Member not found")
+
+    removal = {"communities": firestore.ArrayRemove([community_id])}
+    profiles = [
+        db.collection(collection).document(target_uid)
+        for collection in ("users", "publicProfile")
+    ]
+    existing_profiles = [ref for ref in profiles if ref.get(transaction=tx).exists]
+    for ref in existing_profiles:
+        tx.update(ref, removal)
+    tx.delete(member_ref)
+    tx.update(community_ref, {"memberCount": firestore.Increment(-1)})
+    tx.set(request_ref, {
+        "outsiderUid": target_uid,
+        "memberUid": actor_uid,
+        "requestType": BANISHMENT,
+        "status": "blocked",
+        "createdAt": firestore.SERVER_TIMESTAMP,
+    })
+
+@router.put("/{community_id}/bans/{target_uid}", status_code=204)
+def ban_community_member(community_id: str, target_uid: str, user: CurrentUserDep) -> Response:
+    _ban_community_member(db.transaction(), community_id, actor_uid=user.uid, target_uid=target_uid)
+    return Response(status_code=204)
+
+
+
+@firestore.transactional
+def _unban_community_member(tx, community_id, actor_uid, target_uid):
+    community, actor = require_membership(db, community_id, actor_uid, transaction=tx)
+
+    is_owner = community["ownerUid"] == actor_uid
+    if not is_owner and not (actor["role"] == "moderator" and community.get("moderatorsCanBanMembers") is True):
+        raise HTTPException(403, "You cannot unban members in this community")
+    
+    community_ref = db.collection("communities").document(community_id)
+    request_ref = community_ref.collection("requests").document(f"{community_id}_{target_uid}")
+    request = request_ref.get(transaction=tx)
+    if not request.exists or request.to_dict().get("requestType") != BANISHMENT:
+        raise HTTPException(404, "Community ban not found")
+
+    tx.delete(request_ref)
+    _notify(tx, request_ref, target_uid, actor_uid, "community_unban_sent")
+
+
+@router.put("/{community_id}/unban/{target_uid}", status_code=204)
+def unban_community_member(community_id: str, target_uid: str, user: CurrentUserDep) -> Response:
+    _unban_community_member(db.transaction(), community_id, actor_uid=user.uid, target_uid=target_uid)
+    return Response(status_code=204)
+
+
+
+@firestore.transactional
 def _change_member_role(tx, community_id, actor_uid, target_uid, new_role):
     community, _ = require_membership(db, community_id, actor_uid, transaction=tx)
 
@@ -268,6 +346,7 @@ def _create_community(tx, uid: str, payload: CommunityCreate):
     tx.create(ref, {
         "id": community_id, "name": name, "communityIcon": payload.community_icon.strip(),
         "description": payload.description.strip(), "ownerUid": uid, "memberCount": 1,
+        "moderatorsCanBanMembers": False, "membersCanEditPlaylists": False,
         "isPublic": payload.is_public, "createdAt": firestore.SERVER_TIMESTAMP,
     })
     visibility = "public" if payload.is_public else "private"

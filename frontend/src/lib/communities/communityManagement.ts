@@ -25,6 +25,14 @@ export function leaveCommunity(communityId: string): Promise<void> {
   return apiFetch<void>(`/communities/${encodeURIComponent(communityId)}/leave`, {method: 'DELETE',})
 }
 
+export function banCommunityMember(communityId: string, targetUid: string,): Promise<void> {
+  return apiFetch<void>(`/communities/${encodeURIComponent(communityId)}/bans/${encodeURIComponent(targetUid)}`, { method: 'PUT',})
+}
+
+export function unbanCommunityMember(communityId: string, targetUid: string,): Promise<void> {
+  return apiFetch<void>(`/communities/${encodeURIComponent(communityId)}/unban/${encodeURIComponent(targetUid)}`, { method: 'PUT',})
+}
+
 export function updateCommunityMemberRole(communityId: string, targetUid: string, role: 'member' | 'moderator',): Promise<void> {
   return apiFetch<void>(
     `/communities/${encodeURIComponent(communityId)}/members/${encodeURIComponent(targetUid)}`,
@@ -39,7 +47,7 @@ export function createCommunity(communityIcon: string, name: string, description
     })
 }
 
-export async function updateCommunity(communityId: string, communityIcon: string, communityDescription: string, isPublic: boolean) {
+export async function updateCommunity(communityId: string, communityIcon: string, communityDescription: string, isPublic: boolean, permissions?: { moderatorsCanBanMembers: boolean; membersCanEditPlaylists: boolean }) {
     if (communityIcon.trim().length === 0) {
         throw new Error('Community icon cannot be empty for community creation');    
     }
@@ -54,5 +62,5 @@ export async function updateCommunity(communityId: string, communityIcon: string
         throw new Error(`Community with the id, ${communityId}, does not exist.`);
     }
 
-    await updateDoc(communityRef, {communityIcon: communityIcon.trim(), description: communityDescription.trim(), isPublic: isPublic});
+    await updateDoc(communityRef, {communityIcon: communityIcon.trim(), description: communityDescription.trim(), isPublic, ...permissions});
 }

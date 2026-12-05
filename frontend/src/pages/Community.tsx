@@ -7,7 +7,7 @@ import { NotificationButton } from "@/components/NotificationButton";
 import { LiveElo } from "@/components/LiveElo";
 import { useEffect, useState } from "react";
 import { INSTRUMENTS, type Community, type CommunityMembership, type CommunityRole, type Instrument, } from "@/lib/schema/types";
-import { updateCommunity, updateCommunityMemberRole } from "@/lib/communities/communityManagement";
+import { banCommunityMember, updateCommunity, updateCommunityMemberRole } from "@/lib/communities/communityManagement";
 import { deleteCommunityAnnouncement, subscribeCommunityAnnouncements, type CommunityNotification } from "@/lib/communities/communityNotifications";
 import { getCommunityInformation } from "@/lib/communities/communitySearch";
 import { processImage } from "@/lib/profile/userProfile";
@@ -22,8 +22,8 @@ import { communityMembersPath, communityRequestsPath, } from "@/lib/schema/colle
 import type { CommunityRequest } from "@/lib/schema/types";
 import { getFriendName } from "@/lib/friendship/friendRequests";
 import { acceptCommunityRequest, declineCommunityRequest } from "@/lib/communities/communityRequests";
-
 import { PlaylistPanel } from "./Playlists";
+import { Ban } from "lucide-react";
 
 type CommunitySections =
     | "playlists"
@@ -238,9 +238,11 @@ function CommunityContent({selectedSetting, activeUid, community, members, membe
     const navigate = useNavigate();
 
     const [communityIcon, setCommunityIcon] = useState<string | null>(community.communityIcon);
-    // const [communityName, setCommunityName] = useState<string>(community.name);
     const [description, setDescription] = useState<string>(community.description);
     const [isPublic, setIsPublic] = useState(community.isPublic);
+
+    const [moderatorsCanBanMembers, setModeratorsCanBanMembers] = useState(community.moderatorsCanBanMembers === true);
+    const [membersCanEditPlaylists, setMembersCanEditPlaylists] = useState(community.membersCanEditPlaylists === true);
 
     const [uploading, setUploading] = useState(false);
     const [submitting, setSubmitting] = useState(false);
@@ -327,7 +329,7 @@ function CommunityContent({selectedSetting, activeUid, community, members, membe
                 setSubmitting(true);
                 setError(null);
     
-                await updateCommunity(community.id, communityIcon ?? "", description, isPublic);
+                await updateCommunity(community.id, communityIcon ?? "", description, isPublic, { moderatorsCanBanMembers, membersCanEditPlaylists });
                 refreshData();
             } catch (error) {
                 console.error("Failed to update member role:", error);
@@ -344,9 +346,10 @@ function CommunityContent({selectedSetting, activeUid, community, members, membe
         } 
         else {
             setCommunityIcon(community.communityIcon);
-            // setCommunityName(community.name);
             setDescription(community.description);
             setIsPublic(community.isPublic);
+            setModeratorsCanBanMembers(community.moderatorsCanBanMembers === true);
+            setMembersCanEditPlaylists(community.membersCanEditPlaylists === true);
         }
     }
 
@@ -423,9 +426,19 @@ function CommunityContent({selectedSetting, activeUid, community, members, membe
 
     switch(selectedSetting) {
         case "playlists":
-            if (memberLoading) return <p>Loading membership…</p>;
+            if (memberLoading) {
+                return (
+                    <div className="flex min-h-screen flex-col items-center justify-center gap-4">
+                        <div className="h-12 w-12 animate-spin rounded-full border-4 border-accent-start border-t-transparent" />
+            
+                        <h1 className="text-3xl font-bold text-ink">
+                            Loading membership...
+                        </h1>
+                    </div>
+                );
+            }
             if (!currentMembership) return <p>Join this community to view its playlists.</p>;
-            return <PlaylistPanel key={community.id} communityId={community.id} canCreate={canReviewKnocks} />;
+            return <PlaylistPanel key={community.id} communityId={community.id} canCreate={canReviewKnocks || (memberRole === "member" && community.membersCanEditPlaylists === true)} />;
         case "announcements":
             return (
                 <div className="w-full h-full rounded-lg bg-radial from-accent-base-start via-accent-base-middle to-accent-base-end border-2 border-accent-start inset-shadow-sm">
@@ -760,6 +773,7 @@ function CommunityContent({selectedSetting, activeUid, community, members, membe
                                             const isCommunityOwner = member.uid === community.ownerUid;
                                             const canModifyRoles = community.ownerUid === activeUid && !isCommunityOwner;
 
+                                            const canBan = canModifyRoles || (memberRole === "moderator" && community.moderatorsCanBanMembers === true && member.role === "member" && !isCommunityOwner);
                                             return (
                                                 <div
                                                     key={member.uid}
@@ -842,39 +856,42 @@ function CommunityContent({selectedSetting, activeUid, community, members, membe
                                                         )}
 
                                                         {canModifyRoles ? (
-                                                            <div
-                                                                className="shrink-0 w-32 h-10"
-                                                                onClick={(event) => event.stopPropagation()}
-                                                            >
-                                                                <select
-                                                                    value={member.role}
-                                                                    onChange={(event) =>
-                                                                        handleRoleChange(
-                                                                            member.uid,
-                                                                            event.target.value as CommunityRole
-                                                                        )
-                                                                    }
-                                                                    className="
-                                                                        w-full h-full
-                                                                        rounded-full
-                                                                        border-2 border-ink
-                                                                        bg-radial
-                                                                        from-contrast-start
-                                                                        via-contrast-middle
-                                                                        to-contrast-end
-                                                                        text-ink
-                                                                        text-sm font-semibold
-                                                                        text-center
-                                                                        cursor-pointer
-                                                                        outline-none
-                                                                        focus:border-accent-soft
-                                                                        hover:brightness-125
-                                                                        transition
-                                                                    "
+                                                            <div className="flex flex-row gap-2">
+                                                                <div
+                                                                    className="shrink-0 w-32 h-10"
+                                                                    onClick={(event) => event.stopPropagation()}
                                                                 >
-                                                                    <option value="member">Member</option>
-                                                                    <option value="moderator">Moderator</option>
-                                                                </select>
+                                                                    <select
+                                                                        value={member.role}
+                                                                        onChange={(event) =>
+                                                                            handleRoleChange(
+                                                                                member.uid,
+                                                                                event.target.value as CommunityRole
+                                                                            )
+                                                                        }
+                                                                        className="
+                                                                            w-full h-full
+                                                                            rounded-full
+                                                                            border-2 border-ink
+                                                                            bg-radial
+                                                                            from-contrast-start
+                                                                            via-contrast-middle
+                                                                            to-contrast-end
+                                                                            text-ink
+                                                                            text-sm font-semibold
+                                                                            text-center
+                                                                            cursor-pointer
+                                                                            outline-none
+                                                                            focus:border-accent-soft
+                                                                            hover:brightness-125
+                                                                            transition
+                                                                        "
+                                                                    >
+                                                                        <option value="member">Member</option>
+                                                                        <option value="moderator">Moderator</option>
+                                                                    </select>
+                                                                </div>
+
                                                             </div>
                                                         ) : (
                                                             <div
@@ -897,6 +914,38 @@ function CommunityContent({selectedSetting, activeUid, community, members, membe
                                                             >
                                                                 {member.role}
                                                             </div>
+                                                        )}
+                                                        {canBan && (
+                                                                <button
+                                                                    className={`
+                                                                        shrink-0
+                                                                        inline-flex 
+                                                                        items-center 
+                                                                        gap-2 px-3 py-2
+                                                                        rounded-full
+                                                                        border border-red-700
+                                                                        bg-red-50  
+                                                                        font-medium text-red-900
+                                                                        hover:bg-red-900
+                                                                        hover:text-red-50
+                                                                        active:bg-red-200
+                                                                        focus-visible:outline-2 
+                                                                        focus-visible:outline-offset-2
+                                                                        focus-visible:outline-slate-900
+                                                                    `}
+                                                                    onClick={(event) => {
+                                                                        event.stopPropagation()
+                                                                        const confirmed = window.confirm(
+                                                                            `Ban ${member.userDisplayName || member.uid} from ${community.name}? They will be removed and cannot rejoin while banned.`
+                                                                        )
+                                                                        if (confirmed) {
+                                                                            banCommunityMember(community.id, member.uid)
+                                                                        }
+                                                                    }}
+                                                                >
+                                                                    <Ban size={16} aria-hidden="true" />
+                                                                    <span>Ban</span>
+                                                                </button>
                                                         )}
                                                     </div>
                                                 </div>
@@ -968,33 +1017,6 @@ function CommunityContent({selectedSetting, activeUid, community, members, membe
                                 </label>
                             </div>
                         </div>
-                        {/* <div className="w-full flex flex-col gap-2">
-                            <p className="text-md font-medium text-accent-start select-none">
-                                Community Name:
-                            </p>
-
-                            <input
-                                id="communityNameInput"
-                                type="text"
-                                value={communityName ?? ""}
-                                onChange={(event) => setCommunityName(event.target.value)}
-                                className="
-                                    rounded-lg
-                                    border
-                                    border-line
-                                    bg-linear-to-b
-                                    from-accent-start
-                                    via-accent-middle
-                                    to-accent-end
-                                    px-4
-                                    py-3
-                                    text-ink
-                                    outline-none
-                                    focus:border-accent-start
-                                "
-                                placeholder="Enter community's name..."
-                            />
-                        </div> */}
 
                         <div className="w-full flex flex-col gap-2">
                             <label
@@ -1064,6 +1086,20 @@ function CommunityContent({selectedSetting, activeUid, community, members, membe
                                 {isPublic ? "Public" : "Private"}
                             </button>
                         </div>
+
+                        {community.ownerUid === activeUid && (
+                            <fieldset className="flex flex-col gap-3" disabled={submitting}>
+                                <legend className="font-semibold">Community permissions</legend>
+                                <label className="flex items-center gap-2">
+                                    <input type="checkbox" checked={moderatorsCanBanMembers} onChange={event => setModeratorsCanBanMembers(event.target.checked)} />
+                                    Allow moderators to ban general members
+                                </label>
+                                <label className="flex items-center gap-2">
+                                    <input type="checkbox" checked={membersCanEditPlaylists} onChange={event => setMembersCanEditPlaylists(event.target.checked)} />
+                                    Allow members to create and edit community playlists
+                                </label>
+                            </fieldset>
+                        )}
                         {error && (
                             <p 
                                 role="alert" 
@@ -1191,7 +1227,6 @@ export function UserCommunity() {
                 }
 
                 setCommunity(community);
-                // setMembers(information.members);
                 setInitials(community.name.charAt(0))
 
             } catch (err) {
