@@ -215,6 +215,7 @@ export interface UserStatus {
 
 /** notifications/{notificationId} — tracking online presence of users within firestore. **/
 export interface AppNotification {
+  communityName?: string
   id?: string
   notifiedUid: string
   notifierUid: string

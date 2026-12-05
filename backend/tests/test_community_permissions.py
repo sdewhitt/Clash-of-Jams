@@ -59,7 +59,7 @@ def test_social_restriction_is_checked_on_membership_writes(client, fake_db, me)
 
 def test_owner_ban_removes_membership_once(client, fake_db, me):
     community = "communities/jazz"
-    fake_db.put(community, {"ownerUid": me, "memberCount": 2})
+    fake_db.put(community, {"name": "Jazz Club", "ownerUid": me, "memberCount": 2})
     fake_db.put(f"{community}/members/{me}", {"uid": me, "role": "owner"})
     fake_db.put(f"{community}/members/bob", {"uid": "bob", "role": "moderator"})
     for collection in ("users", "publicProfile"):
@@ -71,6 +71,8 @@ def test_owner_ban_removes_membership_once(client, fake_db, me):
         assert client.put(f"{bans}/bob").status_code == 204
     assert fake_db.data(community)["memberCount"] == 1
     assert fake_db.data(f"{community}/members/bob") is None
+    notice, = fake_db.paths("notifications")
+    assert fake_db.data(notice)["communityName"] == "Jazz Club"
     assert fake_db.data(f"{community}/requests/jazz_bob")["status"] == "blocked"
     for collection in ("users", "publicProfile"):
         assert fake_db.data(f"{collection}/bob")["communities"] == ["rock"]
@@ -103,7 +105,7 @@ def test_unban_checks_owner_and_deletes_only_the_ban(client, fake_db, me):
     assert client.put(endpoint).status_code == 403
     assert fake_db.data(request) == ban
 
-    fake_db.put(community, {"ownerUid": me, "memberCount": 1})
+    fake_db.put(community, {"name": "Jazz Club", "ownerUid": me, "memberCount": 1})
     fake_db.put(member, {"uid": me, "role": "owner"})
     assert client.put(endpoint).status_code == 204
     assert fake_db.data(request) is None
@@ -117,6 +119,7 @@ def test_unban_checks_owner_and_deletes_only_the_ban(client, fake_db, me):
     assert fake_db.data(request) == invitation
     notices = fake_db.paths("notifications")
     assert len(notices) == 1
+    assert fake_db.data(notices[0])["communityName"] == "Jazz Club"
     assert fake_db.data(notices[0])["notifiedUid"] == "bob"
 
 

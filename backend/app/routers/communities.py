@@ -20,12 +20,13 @@ RequestAction = Literal["accept", "decline", "cancel"]
 router = APIRouter(prefix="/communities", tags=["communities"])
 db = get_firestore_client()
 
-def _notify(tx, request_ref, recipient_uid, sender_uid, notification_type):
+def _notify(tx, request_ref, recipient_uid, sender_uid, notification_type, *, community_name=None):
     notification_ref = db.collection("notifications").document()
     tx.create(notification_ref, {
         "notifiedUid": recipient_uid,
         "notifierUid": sender_uid,
         "notificationType": notification_type,
+        **({"communityName": community_name} if community_name else {}),
         "requestId": request_ref.id,
         "read": False,
         "createdAt": firestore.SERVER_TIMESTAMP,
@@ -266,6 +267,7 @@ def _ban_community_member(tx, community_id, actor_uid, target_uid):
         "status": "blocked",
         "createdAt": firestore.SERVER_TIMESTAMP,
     })
+    _notify(tx, request_ref, target_uid, actor_uid, "community_ban_sent", community_name=community.get("name"))
 
 @router.put("/{community_id}/bans/{target_uid}", status_code=204)
 def ban_community_member(community_id: str, target_uid: str, user: CurrentUserDep) -> Response:
@@ -289,7 +291,7 @@ def _unban_community_member(tx, community_id, actor_uid, target_uid):
         raise HTTPException(404, "Community ban not found")
 
     tx.delete(request_ref)
-    _notify(tx, request_ref, target_uid, actor_uid, "community_unban_sent")
+    _notify(tx, request_ref, target_uid, actor_uid, "community_unban_sent", community_name=community.get("name"))
 
 
 @router.put("/{community_id}/unban/{target_uid}", status_code=204)

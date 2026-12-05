@@ -51,10 +51,10 @@ export function CommunityRequestNotification({activeUid, notification,}: Communi
                     setRequestActive(activeRequest);
                 }
             } catch (err) {
-                console.error("Failed to load friends:", err);
+                console.error("Failed to load community request:", err);
 
                 if (!cancelled) {
-                    setError("Unable to load friends. Please try again.");
+                    setError("Unable to load community request. Please try again.");
                     setRequestActive(false);
                 }
             } finally {

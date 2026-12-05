@@ -9,6 +9,7 @@ import { useNotifications } from "@/lib/notifications/useNotifications";
 import { Bell } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router";
+import { CommunityBanNotification } from "@/components/CommunityBanNotification";
 
 export function Notifications() {
     const { user, profile, loading } = useAuth()
@@ -304,6 +305,14 @@ export function Notifications() {
                                                 notification={notification}
                                             />
                                         );
+                                    }
+                                    else if (notification.notificationType.includes("community") && notification.notificationType.includes("ban")) {
+                                        return (
+                                            <CommunityBanNotification
+                                                key={key}
+                                                notification={notification}
+                                            />
+                                        )
                                     }
                                 })
                             )}
