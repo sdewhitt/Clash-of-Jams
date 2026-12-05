@@ -26,11 +26,16 @@ export function leaveCommunity(communityId: string): Promise<void> {
 }
 
 export function banCommunityMember(communityId: string, targetUid: string,): Promise<void> {
-  return apiFetch<void>(`/communities/${encodeURIComponent(communityId)}/bans/${encodeURIComponent(targetUid)}`, { method: 'PUT',})
+  return apiFetch<void>(`/communities/${encodeURIComponent(communityId)}/bans/${encodeURIComponent(targetUid)}`, {method: 'PUT',})
 }
 
 export function unbanCommunityMember(communityId: string, targetUid: string,): Promise<void> {
-  return apiFetch<void>(`/communities/${encodeURIComponent(communityId)}/unban/${encodeURIComponent(targetUid)}`, { method: 'PUT',})
+  return apiFetch<void>(`/communities/${encodeURIComponent(communityId)}/unban/${encodeURIComponent(targetUid)}`, {method: 'PUT',})
+}
+
+export function transferCommunityOwnership(communityId: string, targetUid: string): Promise<void> {
+  const query = new URLSearchParams({ target_uid: targetUid })
+  return apiFetch<void>(`/communities/${encodeURIComponent(communityId)}/transfer_ownership?${query}`, {method: 'PATCH',})
 }
 
 export function updateCommunityMemberRole(communityId: string, targetUid: string, role: 'member' | 'moderator',): Promise<void> {

@@ -7,7 +7,7 @@ import { NotificationButton } from "@/components/NotificationButton";
 import { LiveElo } from "@/components/LiveElo";
 import { useEffect, useState } from "react";
 import { INSTRUMENTS, type Community, type CommunityMembership, type CommunityRole, type Instrument, } from "@/lib/schema/types";
-import { banCommunityMember, updateCommunity, updateCommunityMemberRole } from "@/lib/communities/communityManagement";
+import { banCommunityMember, transferCommunityOwnership, updateCommunity, updateCommunityMemberRole } from "@/lib/communities/communityManagement";
 import { deleteCommunityAnnouncement, subscribeCommunityAnnouncements, type CommunityNotification } from "@/lib/communities/communityNotifications";
 import { getCommunityInformation } from "@/lib/communities/communitySearch";
 import { processImage } from "@/lib/profile/userProfile";
@@ -270,6 +270,8 @@ function CommunityContent({selectedSetting, activeUid, community, members, membe
 
     const [showInviteMembers, setShowInviteMembers] = useState(false);
 
+    const [transferTarget, setTransferTarget] = useState<string | null>(null);
+    const [transferError, setTransferError] = useState<string | null>(null);
     const [membersView, setMembersView] = useState<"members" | "pending">("members");
 
     const currentMembership = members.find( (member) => member.uid === activeUid );
@@ -306,6 +308,24 @@ function CommunityContent({selectedSetting, activeUid, community, members, membe
         } finally {
             setUploading(false);
             event.target.value = "";
+        }
+    }
+
+    async function handleTransfer(member: CommunityMembership) {
+        const name = member.userDisplayName || member.uid;
+        if (!window.confirm(`Transfer ownership of ${community.name} to ${name}? You will become a moderator. Only the new owner can transfer ownership back.`)) {
+            return;
+        }
+
+        setTransferTarget(member.uid);
+        setTransferError(null);
+        try {
+            await transferCommunityOwnership(community.id, member.uid);
+            refreshData();
+        } catch (err) {
+            setTransferError(err instanceof Error ? err.message : "Unable to transfer ownership.");
+        } finally {
+            setTransferTarget(null);
         }
     }
 
@@ -918,6 +938,45 @@ function CommunityContent({selectedSetting, activeUid, community, members, membe
                                                                 {member.role}
                                                             </div>
                                                         )}
+                                                        {canModifyRoles && (
+                                                            <button
+                                                                type="button"
+                                                                className={`
+                                                                    shrink-0
+                                                                    inline-flex
+                                                                    items-center
+                                                                    justify-center
+                                                                    px-4 py-2
+                                                                    rounded-full
+                                                                    border-2 border-ink
+                                                                    bg-radial
+                                                                    from-contrast-start
+                                                                    via-contrast-middle
+                                                                    to-contrast-end
+                                                                    cursor-pointer
+                                                                    text-ink
+                                                                    text-sm font-semibold
+                                                                    hover:scale-105
+                                                                    hover:brightness-120
+                                                                    hover:bg-radial
+                                                                    hover:from-accent-base-start 
+                                                                    hover:via-accent-base-middle
+                                                                    hover:to-accent-base-end
+                                                                    active:scale-95
+                                                                    active:brightness-80
+                                                                    ease-in-out
+                                                                    transition-color
+                                                                    capitalize
+                                                                `}
+                                                                disabled={transferTarget !== null}
+                                                                onClick={event => {
+                                                                    event.stopPropagation();
+                                                                    void handleTransfer(member);
+                                                                }}
+                                                            >
+                                                                {transferTarget === member.uid ? "Transferring…" : "Transfer ownership"}
+                                                            </button>
+                                                        )}
                                                         {canBan && (
                                                                 <button
                                                                     className={`
@@ -957,6 +1016,7 @@ function CommunityContent({selectedSetting, activeUid, community, members, membe
                                     
                                     )}
                                 </div>
+                                {transferError && <p role="alert">{transferError}</p>}
                                 {canInviteMembers && (
                                     <button
                                         type="button"

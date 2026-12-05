@@ -16,6 +16,12 @@ BANISHMENT = "community_ban"
 class MemberRoleUpdate(BaseModel):
     role: Literal["member", "moderator"]
 
+class CommunityCreate(ApiModel):
+    name: str = Field(min_length=3, max_length=40)
+    description: str = Field(min_length=1)
+    community_icon: str = Field(min_length=1)
+    is_public: bool
+
 RequestAction = Literal["accept", "decline", "cancel"]
 router = APIRouter(prefix="/communities", tags=["communities"])
 db = get_firestore_client()
@@ -326,11 +332,44 @@ def change_member_role(community_id: str, target_uid: str, payload: MemberRoleUp
     return Response(status_code=204)
 
 
-class CommunityCreate(ApiModel):
-    name: str = Field(min_length=3, max_length=40)
-    description: str = Field(min_length=1)
-    community_icon: str = Field(min_length=1)
-    is_public: bool
+
+@firestore.transactional
+def _transfer_community_ownership(tx, community_id, actor_uid, target_uid):
+    community, _ = require_membership(db, community_id, actor_uid, transaction=tx)
+
+    if community["ownerUid"] != actor_uid:
+        raise HTTPException(403, "Only the community owner can transfer ownership")
+    if target_uid == community["ownerUid"]:
+        raise HTTPException(400, "That user is already the owner of the community")
+
+    target_community_ref = db.collection("communities").document(community_id)
+
+    current_member_ref = (
+        db.collection("communities").document(community_id)
+        .collection("members").document(actor_uid)
+    )
+    
+    target_member_ref = (
+        db.collection("communities").document(community_id)
+        .collection("members").document(target_uid)
+    )
+
+    current = current_member_ref.get(transaction=tx)
+    if not current.exists:
+        raise HTTPException(404, "Active member not found")
+    target = target_member_ref.get(transaction=tx)
+    if not target.exists:
+        raise HTTPException(404, "Target member not found")
+
+    tx.update(current_member_ref, {"role": 'moderator'})
+    tx.update(target_member_ref, {"role": 'owner'})
+    tx.update(target_community_ref, {"ownerUid": target_uid})
+
+@router.patch("/{community_id}/transfer_ownership", status_code=204)
+def transfer_community_ownership(community_id: str, target_uid: str, user: CurrentUserDep) -> Response:
+    _transfer_community_ownership(db.transaction(), community_id, user.uid, target_uid)
+    return Response(status_code=204)
+
 
 
 @firestore.transactional
