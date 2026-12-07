@@ -106,7 +106,7 @@ export async function prepareResult(
       )
     const { stdout } = await promisify(execFile)(
       python,
-      [resolve('../backend/scripts/finalize_ui_match.py'), JSON.stringify(result)],
+      ['-m', 'scripts.finalize_ui_match', JSON.stringify(result)],
       {
         cwd: resolve('../backend'),
         timeout: 15_000,

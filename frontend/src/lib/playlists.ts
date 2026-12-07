@@ -5,19 +5,14 @@
  * so the API is what checks names, ownership and duplicates.
  */
 import { apiFetch } from '@/lib/api'
+import type { Playlist as StoredPlaylist } from '@/lib/schema/types'
 
-/** Mirrors backend/app/schemas.py's Playlist; timestamps arrive as ISO strings. */
-export interface Playlist {
-  id: string
-  ownerUid: string
-  name: string
-  description: string
-  /** Shared: anyone with the link can open it, only the owner can change it. */
-  isPublic: boolean
-  /** Play order. */
-  scenarioIds: string[]
+export interface Playlist extends Omit<StoredPlaylist, 'createdAt' | 'updatedAt'> {
   createdAt: string
   updatedAt: string
+  canEdit?: boolean
+  canDelete?: boolean
+  communityName?: string | null
 }
 
 export interface PlaylistEntry {
@@ -39,8 +34,9 @@ const json = (method: string, body: unknown): RequestInit => ({
 })
 
 /** The caller's own playlists. */
-export function fetchMyPlaylists(): Promise<Playlist[]> {
-  return apiFetch<Playlist[]>('/playlists')
+export function fetchMyPlaylists(communityId?: string): Promise<Playlist[]> {
+  const query = communityId ? new URLSearchParams({ communityId }) : 'includeCommunity=true'
+  return apiFetch<Playlist[]>(`/playlists?${query}`)
 }
 
 /** One playlist with its scenarios looked up: the caller's own, or a shared one. */
@@ -50,6 +46,10 @@ export function fetchPlaylist(playlistId: string): Promise<PlaylistDetail> {
 
 export function createPlaylist(name: string, isPublic = false): Promise<Playlist> {
   return apiFetch<Playlist>('/playlists', json('POST', { name, isPublic }))
+}
+
+export function createCommunityPlaylist(communityId: string, name: string): Promise<Playlist> {
+  return apiFetch<Playlist>('/playlists', json('POST', { communityId, name }))
 }
 
 /** Rename, re-describe, or share/unshare. Only the fields given change. */

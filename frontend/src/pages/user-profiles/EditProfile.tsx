@@ -7,7 +7,7 @@ import { BackButton } from "@/components/BackButton"
 import { AvatarUploader } from "@/components/AvatarUploader";
 import { SettingsButton } from "@/components/SettingsButton"
 import { ProfileButton } from "@/components/ProfileButton"
-import { processImage, updateBioPublicity, updateGenrePublicity, updateInstrumentPublicity, updateScenarioThemeAccompany, updateScenarioThemeAdvanced, updateScenarioThemeDefault, updateUserAvatar, updateUserBio, updateUsername, updateUserTheme } from "@/lib/profile/userProfile";
+import { processImage, updateScenarioThemeAccompany, updateScenarioThemeAdvanced, updateScenarioThemeDefault, updateUserAvatar, updateUserBio, updateUsername, updateUserTheme } from "@/lib/profile/userProfile";
 import { getAvatars, type Avatar } from "@/lib/profile/avatar";
 import { getScenarioThemes, getUserElos, getUserScenarioTheme, getUserSettings } from "@/lib/profile/userSettings";
 import type { UserSettings } from "@/lib/schema/types";
@@ -15,7 +15,7 @@ import { useTheme, type Theme } from "@/context/ThemeContext";
 import { UsernameEditor } from "@/components/UsernameEditor";
 import { BioEditor } from "@/components/BioEditor";
 import { getUserPreferences, updatePreferredGenres, updatePreferredInstrument } from "@/lib/profile/userPreferences"; <s></s>
-import { findPublicProfile, getUserStatus, updateDoNotDistrub, updateEloPublicity, updatePublicProfile } from "@/lib/profile/publicProfile";
+import { findPublicProfile, getUserStatus, updateDoNotDistrub, updatePublicProfile } from "@/lib/profile/publicProfile";
 import { NotificationButton } from "@/components/NotificationButton";
 import { LiveElo } from "@/components/LiveElo";
 import { ProfileAppearanceEditor } from "./ProfileAppearanceEditor";
@@ -82,6 +82,7 @@ function ProfileEditContent({ selectedSetting, user, profile, draftUsername, dra
     const [publicElos, setPublicElos] = useState<string[]>([]);
     const [publicHistory, setPublicHistory] = useState(true);
 
+    const [savedDnd, setSavedDnd] = useState(true);
     const [doNotDisturb, setDoNotDisturb] = useState(true)
 
     const [error, setError] = useState<string | null>(null);
@@ -194,6 +195,7 @@ function ProfileEditContent({ selectedSetting, user, profile, draftUsername, dra
                 return;
             }
             const userStatus = await getUserStatus(user.uid);
+            setSavedDnd(userStatus?.dnd ?? false);
             setDoNotDisturb(userStatus?.dnd ?? false)
         } catch (error) {
             console.error("Failed to load user status:", error);
@@ -342,13 +344,16 @@ function ProfileEditContent({ selectedSetting, user, profile, draftUsername, dra
 
         try {
             await Promise.all([
-                updateUsername(uid, oldUsername, newUsername),
-                updateUserBio(uid, isBioPublic, bio),
-                updatePreferredInstrument(uid, isInstrumentPublic, instrument),
-                updatePreferredGenres(uid, publicGenres, genres),
-                updateDoNotDistrub(uid, dnd)
+                newUsername !== (profile?.displayName ?? savedUsername) && updateUsername(uid, oldUsername, newUsername),
+                bio !== savedBio && updateUserBio(uid, isBioPublic, bio),
+                instrument !== savedInstrument && updatePreferredInstrument(uid, isInstrumentPublic, instrument),
+                (genres.length !== savedGenres.length || genres.some((genre, i) => genre !== savedGenres[i]))
+                    && updatePreferredGenres(uid, publicGenres, genres),
+                dnd !== savedDnd && updateDoNotDistrub(uid, dnd)
             ]);
 
+            setSavedDnd(dnd);
+            setSavedBio(bio);
             setSavedUsername(newUsername)
             await loadUserSettings();
             await loadUserPreferences();
@@ -369,13 +374,6 @@ function ProfileEditContent({ selectedSetting, user, profile, draftUsername, dra
         try {
             // Creating or deleting the public document has to finish before the updates that depend on it.
             await updatePublicProfile(uid, savedUsername, profileStatus, bio, savedBio, instrument, savedInstrument, genres, savedGenres, elos, friendStatus, profile?.avatarUrl ?? "../../favicon.svg", publicHistory);
-            await Promise.all([
-                updateBioPublicity(uid, bio, savedBio),
-                updateInstrumentPublicity(uid, instrument, savedInstrument),
-                updateGenrePublicity(uid, genres, savedGenres),
-                updateEloPublicity(uid, elos),
-            ]);
-            
             await loadPublicProfile();
             await loadUserSettings();
         } catch (error) {

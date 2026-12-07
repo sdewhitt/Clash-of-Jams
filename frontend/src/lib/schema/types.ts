@@ -541,6 +541,8 @@ export interface FriendRequest {
 
 /** communities/{communityId} */
 export interface Community {
+  moderatorsCanBanMembers?: boolean
+  membersCanEditPlaylists?: boolean
   id: string
   name: string
   communityIcon: string
@@ -580,7 +582,8 @@ export interface CommunityRequest {
 /** playlists/{playlistId} — written only by the backend's /playlists routes. */
 export interface Playlist {
   id: string
-  ownerUid: string
+  ownerUid: string | null
+  communityId?: string | null
   name: string
   description: string
   /** Shared: anyone signed in can open it, only the owner can change it. */

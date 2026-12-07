@@ -50,7 +50,9 @@ The username rules live in [lib/auth/username.ts](../frontend/src/lib/auth/usern
 | P6 | Image is JPG, PNG, SVG or WebP | Uploaded images must be a JPG, PNG, SVG, or WebP file. | `userProfile.test.ts` P6 (SVG was wrongly rejected before) |
 | P7 | Image under 5 MB | Uploaded images must be smaller than 5 MB. | `userProfile.test.ts` P7 |
 
-## Communities ([lib/communities/communityManagement.ts](../frontend/src/lib/communities/communityManagement.ts))
+## Communities ([lib/communities/communityManagement.ts](../frontend/src/lib/communities/communityManagement.ts), [backend/app/routers/communities.py](../backend/app/routers/communities.py))
+
+C1-C4 are checked in the browser before the request, so each has its own message. The API enforces them again and owns C5-C6.
 
 | Row | Rule | Message | Test |
 |---|---|---|---|
@@ -58,8 +60,8 @@ The username rules live in [lib/auth/username.ts](../frontend/src/lib/auth/usern
 | C2 | Name entered | Give your community a name. | `communityManagement.test.ts` C2 |
 | C3 | Name 3-40 characters | Community names must be 3-40 characters long. | `communityManagement.test.ts` C3 |
 | C4 | Description entered | Add a short description of your community. (Said "name" before) | `communityManagement.test.ts` C4 |
-| C5 | Name not taken | A community with that name already exists. Please choose another name. | `communityManagement.test.ts` C5 |
-| C6 | Public profile to create or join | Make your profile public before creating (joining) a community. (Was "No public profile found for this user.") | `communityManagement.test.ts` C6 |
+| C5 | Name not taken | A community with that name already exists (from the API) | `communityManagement.test.ts` C5 |
+| C6 | Public profile to join | A public profile is required to join (from the API) | `communityManagement.test.ts` C6; `backend/tests/test_community_permissions.py` |
 | C7 | Not restricted (#3) | An admin has restricted your account from social features… | `tests/rules/moderation.test.ts`; `components/CreateCommunityAnnouncement.test.tsx` N3 |
 | N1 | Announcement title entered | Announcement title cannot be empty… | `components/CreateCommunityAnnouncement.test.tsx` N1 |
 | N2 | Announcement body entered | Announcement body cannot be empty… | `CreateCommunityAnnouncement.test.tsx` N2 |

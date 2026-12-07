@@ -9,7 +9,7 @@ import { BackButton } from '@/components/BackButton'
 import { ProfileButton } from '@/components/ProfileButton'
 import { ApiError } from '@/lib/api'
 import { useAuth } from '@/lib/auth/useAuth'
-import { createPlaylist, fetchMyPlaylists, type Playlist } from '@/lib/playlists'
+import { createCommunityPlaylist, createPlaylist, fetchMyPlaylists, type Playlist } from '@/lib/playlists'
 
 const buttonClass =
   'cursor-pointer rounded-lg border-2 border-accent-start px-4 py-2 font-bold active:scale-95 disabled:cursor-not-allowed disabled:opacity-50'
@@ -22,46 +22,6 @@ const MAX_NAME_LENGTH = 60
 export function Playlists() {
   const { user, profile } = useAuth()
   const navigate = useNavigate()
-  const [playlists, setPlaylists] = useState<Playlist[] | null>(null)
-  const [loadError, setLoadError] = useState<string | null>(null)
-  const [name, setName] = useState('')
-  const [creating, setCreating] = useState(false)
-  const [createError, setCreateError] = useState<string | null>(null)
-
-  useEffect(() => {
-    let cancelled = false
-    fetchMyPlaylists()
-      .then((mine) => {
-        if (!cancelled) setPlaylists(mine)
-      })
-      .catch((err) => {
-        console.error(err)
-        if (!cancelled) setLoadError("Couldn't load your playlists.")
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [])
-
-  async function create(event: FormEvent) {
-    event.preventDefault()
-    const trimmed = name.trim()
-    if (!trimmed) {
-      setCreateError('Give your playlist a name.')
-      return
-    }
-    setCreating(true)
-    setCreateError(null)
-    try {
-      const playlist = await createPlaylist(trimmed)
-      navigate(`/playlists/${playlist.id}`)
-    } catch (err) {
-      console.error(err)
-      setCreateError(err instanceof ApiError ? err.message : "Couldn't create the playlist.")
-      setCreating(false)
-    }
-  }
-
   return (
     <main className="min-h-screen text-ink">
       <header className="flex flex-wrap items-center justify-between gap-4 border-b-4 border-accent-start bg-linear-to-r from-accent-base-start via-accent-base-middle to-accent-base-end px-6 py-6">
@@ -74,9 +34,56 @@ export function Playlists() {
           userAvatar={profile?.avatarUrl ?? '/favicon.svg'}
         />
       </header>
+      <PlaylistPanel />
+    </main>
+  )
+}
 
+export function PlaylistPanel({ communityId, canCreate = true }: { communityId?: string; canCreate?: boolean }) {
+  const navigate = useNavigate()
+  const [playlists, setPlaylists] = useState<Playlist[] | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [name, setName] = useState('')
+  const [creating, setCreating] = useState(false)
+  const [createError, setCreateError] = useState<string | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    fetchMyPlaylists(communityId)
+      .then((mine) => {
+        if (!cancelled) setPlaylists(mine)
+      })
+      .catch((err) => {
+        console.error(err)
+        if (!cancelled) setLoadError("Couldn't load your playlists.")
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [communityId])
+
+  async function create(event: FormEvent) {
+    event.preventDefault()
+    const trimmed = name.trim()
+    if (!trimmed) {
+      setCreateError('Give your playlist a name.')
+      return
+    }
+    setCreating(true)
+    setCreateError(null)
+    try {
+      const playlist = communityId ? await createCommunityPlaylist(communityId, trimmed) : await createPlaylist(trimmed)
+      navigate(`/playlists/${playlist.id}`)
+    } catch (err) {
+      console.error(err)
+      setCreateError(err instanceof ApiError ? err.message : "Couldn't create the playlist.")
+      setCreating(false)
+    }
+  }
+
+  return (
       <div className="mx-auto flex max-w-3xl flex-col gap-6 px-6 py-6">
-        <form onSubmit={(e) => void create(e)} className="flex flex-wrap items-start gap-3">
+        {canCreate && <form onSubmit={(e) => void create(e)} className="flex flex-wrap items-start gap-3">
           <label className="flex min-w-0 flex-1 flex-col gap-1">
             <span className="text-sm font-semibold">New playlist</span>
             <input
@@ -99,14 +106,14 @@ export function Playlists() {
               {createError}
             </p>
           )}
-        </form>
+        </form>}
 
         {loadError ? (
           <p role="alert">{loadError}</p>
         ) : playlists === null ? (
           <p>Loading your playlists…</p>
         ) : playlists.length === 0 ? (
-          <p className="text-muted">You don&apos;t have any playlists yet. Create one above.</p>
+          <p className="text-muted">{communityId ? 'No community playlists yet.' : "You don't have any playlists yet. Create one above."}</p>
         ) : (
           <ul className="flex flex-col gap-3">
             {playlists.map((playlist) => (
@@ -117,6 +124,7 @@ export function Playlists() {
                   className="flex w-full cursor-pointer items-center gap-4 rounded-xl border-3 border-accent-start bg-linear-to-r from-accent-base-start via-accent-base-middle to-accent-base-end px-5 py-3 text-left hover:brightness-105"
                 >
                   <span className="min-w-0 flex-1 truncate text-xl font-bold">{playlist.name}</span>
+                  {playlist.communityId && <span>{playlist.communityName ?? playlist.communityId}</span>}
                   {playlist.isPublic && <span className="text-xs text-muted">Shared</span>}
                   <span className="text-sm text-muted">
                     {playlist.scenarioIds.length}{' '}
@@ -128,6 +136,5 @@ export function Playlists() {
           </ul>
         )}
       </div>
-    </main>
   )
 }

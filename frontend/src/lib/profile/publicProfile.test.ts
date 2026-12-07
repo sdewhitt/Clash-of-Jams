@@ -18,6 +18,7 @@ vi.mock('firebase/firestore', () => {
     serverTimestamp: () => 'now',
     arrayRemove: vi.fn(),
     deleteDoc: vi.fn(),
+    setDoc: vi.fn(),
     updateDoc: vi.fn(),
     runTransaction: vi.fn(async (_db: unknown, run: (transaction: unknown) => Promise<void>) =>
       run({
@@ -32,7 +33,8 @@ vi.mock('firebase/firestore', () => {
 })
 
 import { findPublicProfile, updateEloPublicity, updatePublicProfile } from './publicProfile'
-import { deleteDoc, updateDoc } from 'firebase/firestore';
+vi.mock('@/lib/api', () => ({ apiFetch: vi.fn() }))
+import { apiFetch } from '@/lib/api'
 
 const featuredScores = [{ runId: 'run', scenarioId: 'scenario', finalScore: 900 }]
 
@@ -54,7 +56,7 @@ it('restores the saved appearance when a private profile becomes public again', 
 
   await publish(true)
 
-  expect(store.writes).toHaveLength(2)
+  expect(store.writes).toHaveLength(3)
   expect(store.writes).toContainEqual({
     kind: 'update',
     path: 'users/player',
@@ -92,8 +94,8 @@ it('does not reset friends and communities on a profile that is already public',
 
   await publish(true)
 
-  expect(store.writes[0].data).not.toHaveProperty('friends')
-  expect(store.writes[0].data).not.toHaveProperty('communities')
+  expect(store.writes.find(write => write.path === "publicProfile/player")?.data).not.toHaveProperty('friends')
+  expect(store.writes.find(write => write.path === "publicProfile/player")?.data).not.toHaveProperty('communities')
 })
 
 it('saves publicity settings without touching a public document that does not exist', async () => {
@@ -115,9 +117,5 @@ it('marks the user private and deletes the public profile', async () => {
     true, ['jazz'], [], true, 'avatar.png', true,
   )
 
-  expect(updateDoc).toHaveBeenCalledWith(
-    { path: 'users/player' },
-    { isProfilePublic: false, friends: [], communities: [] },
-  )
-  expect(deleteDoc).toHaveBeenCalledWith({ path: 'publicProfile/player' })
+  expect(apiFetch).toHaveBeenCalledWith('/account/private-profile', { method: 'POST' })
 })
