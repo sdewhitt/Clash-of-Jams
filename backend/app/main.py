@@ -14,6 +14,7 @@ import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.concurrency import run_in_threadpool
 
@@ -22,8 +23,8 @@ from app import __version__
 from app.config import get_settings
 from app.firebase import get_firestore_client
 from app.routers import (
-    admin,
     account,
+    admin,
     health,
     history,
     leaderboards,
@@ -44,6 +45,7 @@ from app.services.matchmaking_store import FirestoreMatchmakingStore
 from app.services.multiplayer import SessionService
 from app.services.multiplayer_store import FirestoreSessionStore
 from app.services.multiplayer_transport import SessionHub
+from app.validation import validation_error_handler
 
 
 def create_app() -> FastAPI:
@@ -148,6 +150,8 @@ def create_app() -> FastAPI:
     app.state.matchmaking = matchmaker
     app.state.sessions = sessions
     app.state.session_hub = hub
+
+    app.add_exception_handler(RequestValidationError, validation_error_handler)
 
     app.add_middleware(
         CORSMiddleware,

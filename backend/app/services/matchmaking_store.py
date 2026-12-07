@@ -2,7 +2,6 @@
 
 from datetime import UTC, datetime, timedelta
 from math import isfinite
-
 from secrets import choice
 from uuid import uuid4
 

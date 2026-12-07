@@ -6,7 +6,7 @@
 import type { User } from 'firebase/auth'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { ApiError, apiFetch } from '@/lib/api'
+import { ApiError, INVALID_REQUEST, REQUEST_FAILED, apiFetch } from '@/lib/api'
 import { auth } from '@/lib/firebase'
 
 const fetchMock = vi.fn<typeof fetch>()
@@ -65,5 +65,31 @@ describe('apiFetch', () => {
       status: 503,
       message: 'The server is unavailable. Please try again.',
     })
+  })
+
+  it('A1: shows the sentence the backend gives for a rejected form', async () => {
+    fetchMock.mockResolvedValue(
+      Response.json(
+        { detail: 'Description must be at most 500 characters.', errors: [] },
+        { status: 422 },
+      ),
+    )
+    await expect(apiFetch('/reports')).rejects.toMatchObject({
+      status: 422,
+      message: 'Description must be at most 500 characters.',
+    })
+  })
+
+  it('A2: never shows a bare status like "Unprocessable Entity"', async () => {
+    fetchMock.mockResolvedValue(
+      Response.json(
+        { detail: [{ msg: 'Field required' }] },
+        { status: 422, statusText: 'Unprocessable Entity' },
+      ),
+    )
+    await expect(apiFetch('/reports')).rejects.toMatchObject({ message: INVALID_REQUEST })
+
+    fetchMock.mockResolvedValue(new Response('', { status: 418, statusText: '' }))
+    await expect(apiFetch('/reports')).rejects.toMatchObject({ message: REQUEST_FAILED })
   })
 })

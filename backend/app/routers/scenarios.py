@@ -12,11 +12,11 @@ from datetime import UTC, datetime
 from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException, status
+from google.cloud.firestore_v1.base_query import FieldFilter
 
 from app.dependencies import CurrentUserDep
-from app.schemas import Scenario, ScenarioCreate, ScenarioWithAuthor
 from app.firebase import get_firestore_client
-from google.cloud.firestore_v1.base_query import FieldFilter
+from app.schemas import Scenario, ScenarioCreate, ScenarioWithAuthor
 
 router = APIRouter(prefix="/scenarios", tags=["scenarios"])
 

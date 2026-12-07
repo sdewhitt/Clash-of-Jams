@@ -22,6 +22,7 @@ import type { ExpectedNote, Instrument, ScenarioReview, ScoringRules, TempoMapEn
 import { NoteHighway } from "@/pages/play/NoteHighway"
 import { NotificationButton } from "@/components/NotificationButton"
 import { LiveElo } from "@/components/LiveElo"
+import { friendlyError } from "@/lib/errors"
 
 // Matches ReviewUpsert.comment's max_length in backend/app/schemas.py.
 const MAX_COMMENT_LENGTH = 200
@@ -138,7 +139,7 @@ export function PlayScenario() {
                     audioInput: audioInputChoiceFrom(settings),
                 })
             } catch (err) {
-                setLoadError(err instanceof Error ? err.message : "Could not load this scenario.")
+                setLoadError(friendlyError(err, "Could not load this scenario."))
             }
         }
         void load(scenarioId, user.uid)

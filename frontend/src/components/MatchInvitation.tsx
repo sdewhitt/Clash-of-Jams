@@ -5,6 +5,7 @@ import { getFriendName } from "@/lib/friendship/friendRequests";
 import { deleteNotification } from "@/lib/notifications/readNotifications";
 import { useNavigate } from "react-router";
 import { Trash } from "lucide-react";
+import { friendlyError } from "@/lib/errors";
 
 interface FriendMatchInvitationProps {
     notification: AppNotification;
@@ -78,9 +79,7 @@ export function MatchInvitation({ notification, }: FriendMatchInvitationProps) {
             console.error("Failed to decline invitation:", err);
 
             setError(
-                err instanceof Error
-                    ? err.message
-                    : "Unable to decline invitation."
+                friendlyError(err, "Unable to decline invitation.")
             );
         } finally {
             setDeclining(false);

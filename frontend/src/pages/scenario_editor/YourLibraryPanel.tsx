@@ -14,6 +14,7 @@ import type { Scenario } from '@/lib/schema/types'
 import { INSTRUMENT_LABELS } from '@/pages/scenario_editor/draft'
 import { EmptyState } from '@/pages/scenario_editor/EmptyState'
 import { formatSavedAt } from '@/pages/scenario_editor/versions'
+import { friendlyError } from '@/lib/errors'
 
 interface YourLibraryPanelProps {
   /** Opens a saved scenario in the editor tab. */
@@ -51,7 +52,7 @@ export function YourLibraryPanel({
       })
       .catch((cause: unknown) => {
         if (!cancelled) {
-          setError(cause instanceof Error ? cause.message : 'Could not load your scenarios.')
+          setError(friendlyError(cause, 'Could not load your scenarios.'))
         }
       })
     return () => {
@@ -70,7 +71,7 @@ export function YourLibraryPanel({
       setScenarios((current) => current?.filter((entry) => entry.id !== scenario.id) ?? null)
       onScenarioDeleted?.(scenario.id)
     } catch (cause: unknown) {
-      setDeleteError(cause instanceof Error ? cause.message : 'Could not delete that scenario.')
+      setDeleteError(friendlyError(cause, 'Could not delete that scenario.'))
     } finally {
       setDeletingId(null)
     }
