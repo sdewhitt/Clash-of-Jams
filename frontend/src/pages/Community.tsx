@@ -22,6 +22,7 @@ import { communityMembersPath, communityRequestsPath, } from "@/lib/schema/colle
 import type { CommunityRequest } from "@/lib/schema/types";
 import { getFriendName } from "@/lib/friendship/friendRequests";
 import { acceptCommunityRequest, declineCommunityRequest } from "@/lib/communities/communityRequests";
+import { friendlyError } from "@/lib/errors";
 
 type CommunitySections =
     | "announcements"
@@ -118,7 +119,7 @@ function PendingKnocks({ communityId, onAccept, onDecline, }: { communityId: str
             await decide(row.outsiderUid);
         } catch (err) {
             setActionError(
-                err instanceof Error ? err.message : "Unable to process this request.",
+                friendlyError(err, "Unable to process this request."),
             );
         } finally {
             setProcessingId(null);
@@ -290,9 +291,7 @@ function CommunityContent({selectedSetting, activeUid, community, members, membe
             console.error(error);
 
             setError(
-                error instanceof Error
-                    ? error.message
-                    : "Failed to upload avatar."
+                friendlyError(error, "Failed to upload avatar.")
             );
 
         } finally {
@@ -310,9 +309,7 @@ function CommunityContent({selectedSetting, activeUid, community, members, membe
             console.error("Failed to update member role:", error);
 
             setError(
-                error instanceof Error
-                    ? error.message
-                    : "Failed to change user role."
+                friendlyError(error, "Failed to change user role.")
             );
         }
     }
@@ -329,9 +326,7 @@ function CommunityContent({selectedSetting, activeUid, community, members, membe
                 console.error("Failed to update member role:", error);
     
                 setError(
-                    error instanceof Error
-                        ? error.message
-                        : "Failed to change user role."
+                    friendlyError(error, "Failed to change user role.")
                 );
             }
             finally {
@@ -404,9 +399,7 @@ function CommunityContent({selectedSetting, activeUid, community, members, membe
     
                 if (!cancelled) {
                     setLeaderboardError(
-                        error instanceof Error
-                            ? error.message
-                            : "Failed to load community leaderboard."
+                        friendlyError(error, "Failed to load community leaderboard.")
                     );
                 }
             });

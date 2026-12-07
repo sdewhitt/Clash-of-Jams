@@ -18,6 +18,7 @@ import {
   formatSavedAt,
   versionLabel,
 } from '@/pages/scenario_editor/versions'
+import { friendlyError } from '@/lib/errors'
 
 type Loaded =
   | { kind: 'loading' }
@@ -67,7 +68,7 @@ export function VersionPreview({
         if (cancelled) return
         setLoaded({
           kind: 'error',
-          message: cause instanceof Error ? cause.message : 'Could not load this version.',
+          message: friendlyError(cause, 'Could not load this version.'),
         })
       })
     return () => {

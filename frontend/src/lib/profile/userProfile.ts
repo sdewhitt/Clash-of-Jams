@@ -1,20 +1,26 @@
 import { doc, serverTimestamp, updateDoc, setDoc, runTransaction, getDoc, } from 'firebase/firestore';
 import { type Theme } from "@/context/ThemeContext";
-import { PROFANE_USERNAME_MESSAGE, isProfaneUsername } from '@/lib/auth/profanity';
+import { USERNAME_MESSAGES, usernameProblem } from '@/lib/auth/username';
 import { db } from '@/lib/firebase';
 import { scenarioThemesPath } from '../schema/collections';
 
+export const IMAGE_MESSAGES = {
+    type: 'Uploaded images must be a JPG, PNG, SVG, or WebP file.',
+    size: 'Uploaded images must be smaller than 5 MB.',
+} as const;
+
 export async function processImage(file: File): Promise<string> {
-    const allowedTypes = [ "image/jpeg", "image/png", "image/webp", "image/svg", ];
+    // An SVG file's type is image/svg+xml; "image/svg" rejected every SVG (story #86).
+    const allowedTypes = [ "image/jpeg", "image/png", "image/webp", "image/svg+xml", ];
 
     if (!allowedTypes.includes(file.type)) {
-        throw new Error( "Uploaded images must be a JPG, PNG, SVG, or WebP file." );
+        throw new Error(IMAGE_MESSAGES.type);
     }
     
     const maxSize = 5 * 1024 * 1024;
 
     if (file.size > maxSize) {
-        throw new Error( "Uploaded images must be smaller than 5 MB." );
+        throw new Error(IMAGE_MESSAGES.size);
     }
     
     return new Promise((resolve, reject) => {
@@ -180,21 +186,9 @@ export async function updateUsername( uid: string, oldUsername: string, newUsern
         return;
     }
 
-    if ((username.length < 3) || (username.length > 20)) {
-        throw new Error(
-            "Valid usernames must be between 3-20 characters."
-        );
-    }
-
-    const usernameRegex = /^[a-zA-Z0-9_]+$/;
-    if (!usernameRegex.test(username)) {
-        throw new Error(
-            "Valid usernames can only contain letters, numbers, and underscores."
-        );
-    }
-
-    if (isProfaneUsername(username)) {
-        throw new Error(PROFANE_USERNAME_MESSAGE);
+    const problem = usernameProblem(newUsername.trim());
+    if (problem) {
+        throw new Error(problem);
     }
 
     const userRef = doc(db, "users", uid);
@@ -206,7 +200,7 @@ export async function updateUsername( uid: string, oldUsername: string, newUsern
         const newUsernameSnapshot = await transaction.get(newUsernameRef);
 
         if (newUsernameSnapshot.exists()) {
-            throw new Error("That username is already taken.");
+            throw new Error(USERNAME_MESSAGES.taken);
         }
 
         transaction.update(userRef, {

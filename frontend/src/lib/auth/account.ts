@@ -20,7 +20,8 @@ import {
 import type { User } from 'firebase/auth'
 import { doc, getDoc, writeBatch } from 'firebase/firestore'
 
-import { PROFANE_USERNAME_MESSAGE, isProfaneUsername } from '@/lib/auth/profanity'
+import { isProfaneUsername } from '@/lib/auth/profanity'
+import { USERNAME_MESSAGES, usernameProblem } from '@/lib/auth/username'
 import { auth, db } from '@/lib/firebase'
 import {
   COLLECTIONS,
@@ -37,9 +38,6 @@ import {
   usernameKey,
 } from '@/lib/schema/collections'
 import { INSTRUMENTS } from '@/lib/schema/types'
-
-/** Lowercased form is the reservation key, so the pattern is case-insensitive. */
-export const USERNAME_PATTERN = /^[a-zA-Z0-9_]{3,20}$/
 
 /** An error whose message is safe to render to the user as-is. */
 export class AuthError extends Error {
@@ -64,14 +62,10 @@ export async function signUp(args: {
   const { email, password, username } = args
   const displayName = args.displayName?.trim() || username
 
-  if (!USERNAME_PATTERN.test(username)) {
-    throw new AuthError('Usernames are 3-20 characters: letters, numbers and underscores.')
-  }
-  if (isProfaneUsername(username)) {
-    throw new AuthError(PROFANE_USERNAME_MESSAGE)
-  }
+  const problem = usernameProblem(username)
+  if (problem) throw new AuthError(problem)
   if (!(await isUsernameAvailable(username))) {
-    throw new AuthError('That username is taken.')
+    throw new AuthError(USERNAME_MESSAGES.taken)
   }
 
   const credential = await createUserWithEmailAndPassword(auth, email, password)

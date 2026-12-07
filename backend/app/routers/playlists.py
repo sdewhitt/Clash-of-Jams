@@ -15,6 +15,7 @@ from app.schemas import (
     PlaylistReorder,
     PlaylistUpdate,
 )
+
 router = APIRouter(prefix="/playlists", tags=["playlists"])
 db = get_firestore_client()
 

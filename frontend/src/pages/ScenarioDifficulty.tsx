@@ -16,6 +16,7 @@ import {
 import type { DifficultyDetail, DifficultyScenario, DifficultySource } from '@/lib/difficulty/types'
 import { NotificationButton } from '@/components/NotificationButton'
 import { LiveElo } from '@/components/LiveElo'
+import { friendlyError } from '@/lib/errors'
 
 interface Catalog {
   key: string
@@ -74,7 +75,7 @@ export function ScenarioDifficulty() {
             key,
             scenarios: [],
             examples: [],
-            error: reason instanceof Error ? reason.message : 'Could not load scenarios.',
+            error: friendlyError(reason, 'Could not load scenarios.'),
           })
       }
     }
@@ -98,7 +99,7 @@ export function ScenarioDifficulty() {
           setEntry({
             key: detailKey,
             value: null,
-            error: reason instanceof Error ? reason.message : 'Could not load difficulty.',
+            error: friendlyError(reason, 'Could not load difficulty.'),
           })
       })
     return () => {
@@ -126,7 +127,7 @@ export function ScenarioDifficulty() {
         key: detailKey,
         pending: false,
         failed: true,
-        message: reason instanceof Error ? reason.message : 'Could not save the estimate.',
+        message: friendlyError(reason, 'Could not save the estimate.'),
       })
     }
   }

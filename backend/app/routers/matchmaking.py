@@ -3,22 +3,20 @@
 import logging
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Path
+from fastapi import APIRouter, Depends, HTTPException, Path, Request
 
 from app.dependencies import CurrentUserDep
 from app.services.matchmaking import MatchmakingService
-from app.services.matchmaking_models import QueueCancel, QueueJoin, QueueStatus
-from app.services.matchmaking_store import MatchmakingError
-
 from app.services.matchmaking_models import (
     AcceptMatchInvitationRequest,
-    MatchInvitationActionRequest,
     CreateMatchInvitationRequest,
+    MatchInvitationActionRequest,
     MatchInvitationResponse,
     QueueCancel,
     QueueJoin,
     QueueStatus,
 )
+from app.services.matchmaking_store import MatchmakingError
 
 router = APIRouter(prefix="/matchmaking", tags=["matchmaking"])
 logger = logging.getLogger(__name__)

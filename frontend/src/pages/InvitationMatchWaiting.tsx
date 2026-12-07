@@ -11,6 +11,7 @@ import { cancelMatchInvitation, acceptMatchInvitation, declineMatchInvitation, c
 import { InvitationMatchScenarioPicker, type ScenarioSelection } from "@/components/InvitationMatchScenarioPicker";
 import type { MatchInvitation } from "@/lib/schema/types";
 import { getFriendName } from "@/lib/friendship/friendRequests";
+import { friendlyError } from "@/lib/errors";
 
 export function InvitationMatchWaiting() {
     const { user, profile } = useAuth();
@@ -70,9 +71,7 @@ export function InvitationMatchWaiting() {
         } catch (error) {
             console.error("Failed to cancel challenge:", error);
             setCancelError(
-            error instanceof Error
-                ? error.message
-                : "Unable to cancel your challenge."
+            friendlyError(error, "Unable to cancel your challenge.")
             );
         } finally {
             setCancelling(false);
@@ -170,7 +169,7 @@ export function InvitationMatchWaiting() {
             navigate(`/multiplayer/invitations/${encodeURIComponent(createdId)}`, {replace: true,})
         } catch (error) {
             setSendError(
-            error instanceof Error ? error.message : "Unable to send your challenge.",
+            friendlyError(error, "Unable to send your challenge."),
             )
         } finally {
             setSending(false)
@@ -193,7 +192,7 @@ export function InvitationMatchWaiting() {
             });
         } catch (error) {
             setAcceptError(
-                error instanceof Error ? error.message : "Unable to accept this challenge.",
+                friendlyError(error, "Unable to accept this challenge."),
             );
         } finally {
             setAccepting(false);
@@ -212,9 +211,7 @@ export function InvitationMatchWaiting() {
             console.error("Failed to decline invitation:", err);
 
             setDecliningError(
-                err instanceof Error
-                    ? err.message
-                    : "Unable to decline invitation."
+                friendlyError(err, "Unable to decline invitation.")
             );
         } finally {
             setDeclining(false);

@@ -56,6 +56,7 @@ import {
 import type { RecoverableDraft } from '@/pages/scenario_editor/draftRecovery'
 import { MidiRecordPanel } from '@/pages/scenario_editor/MidiRecordPanel'
 import { PlayTest } from '@/pages/scenario_editor/PlayTest'
+import { friendlyError } from '@/lib/errors'
 
 const FIELD_CLASS =
   'w-full rounded-lg border-2 border-base-middle bg-base-end px-3 py-2 text-ink ' +
@@ -981,5 +982,5 @@ function clampNumber(value: number, min: number, max: number) {
 }
 
 function messageOf(error: unknown) {
-  return error instanceof Error ? error.message : 'Something went wrong. Try again.'
+  return friendlyError(error, 'Something went wrong. Try again.')
 }

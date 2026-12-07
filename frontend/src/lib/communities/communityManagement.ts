@@ -2,7 +2,7 @@ import { doc, runTransaction, arrayUnion, getDoc, collection, setDoc, increment,
 import { db } from '@/lib/firebase'
 import { COLLECTIONS, newCommunity, communityMembersPath, newCommunityMembership, communityAnnouncementsPath, newCommunityAnnouncement, communityRequestsPath } from "@/lib/schema/collections";
 import type { CommunityMembership, CommunityRole } from "@/lib/schema/types";
-import { getPublicProfile } from '@/lib/profile/publicProfile'
+import { findPublicProfile } from '@/lib/profile/publicProfile'
 
 function requestId(communityId: string, uid: string) {
     return [communityId, uid].join('_')
@@ -21,7 +21,7 @@ export async function getCommunityMembership(communityId: string, uid: string): 
 }
 
 export async function joinCommunity(communityId: string, uid: string, userDisplayName: string) {
-    await getPublicProfile(uid);
+    await requirePublicProfile(uid, COMMUNITY_MESSAGES.privateProfile.join);
 
     const userRef = doc(db, COLLECTIONS.users, uid);
     const publicRef = doc(db, COLLECTIONS.publicProfile, uid);
@@ -43,7 +43,7 @@ export async function joinCommunity(communityId: string, uid: string, userDispla
 }
 
 export async function leaveCommunity(communityId: string, uid: string) {
-    await getPublicProfile(uid);
+    await requirePublicProfile(uid, COMMUNITY_MESSAGES.privateProfile.leave);
 
     const userRef = doc(db, COLLECTIONS.users, uid);
     const publicRef = doc(db, COLLECTIONS.publicProfile, uid);
@@ -66,20 +66,41 @@ export async function leaveCommunity(communityId: string, uid: string) {
     })
 }
 
-export async function createCommunity(communityIcon: string, communityName: string, communityDescription: string, uid: string, displayName: string, isPublic: boolean) {
-    await getPublicProfile(uid);
+export const COMMUNITY_MESSAGES = {
+    icon: 'Choose an icon for your community.',
+    nameEmpty: 'Give your community a name.',
+    nameLength: 'Community names must be 3-40 characters long.',
+    description: 'Add a short description of your community.',
+    taken: 'A community with that name already exists. Please choose another name.',
+    privateProfile: {
+        create: 'Make your profile public before creating a community.',
+        join: 'Make your profile public before joining a community.',
+        leave: 'Make your profile public before leaving a community.',
+    },
+} as const;
 
+/** Community membership is listed on the public profile, so these actions need one. */
+async function requirePublicProfile(uid: string, message: string) {
+    if (!(await findPublicProfile(uid))) {
+        throw new Error(message);
+    }
+}
+
+export async function createCommunity(communityIcon: string, communityName: string, communityDescription: string, uid: string, displayName: string, isPublic: boolean) {
+    await requirePublicProfile(uid, COMMUNITY_MESSAGES.privateProfile.create);
+
+    // Story #86: one message per rule, each naming the field to fix.
     if (communityIcon.trim().length === 0) {
-        throw new Error('Community icon cannot be empty for community creation');    
+        throw new Error(COMMUNITY_MESSAGES.icon);
     }
     if (communityName.trim().length === 0) {
-        throw new Error('Community name cannot be empty for community creation'); 
+        throw new Error(COMMUNITY_MESSAGES.nameEmpty);
     }
     else if ((communityName.trim().length < 3) || (communityName.trim().length > 40)) {
-        throw new Error("Community name must be between 3-40 characters.");
+        throw new Error(COMMUNITY_MESSAGES.nameLength);
     }
     if (communityDescription.trim().length === 0) {
-        throw new Error('Community name cannot be empty for community creation'); 
+        throw new Error(COMMUNITY_MESSAGES.description);
     }
 
     const communityId = communityName.trim().toLocaleLowerCase().replaceAll(" ", "_");
@@ -97,7 +118,7 @@ export async function createCommunity(communityIcon: string, communityName: stri
         const newCommunitySnapshot = await transaction.get(communityRef);
 
         if (newCommunitySnapshot.exists()) {
-            throw new Error('Community with that name already exists. Please enter a unique community name.');
+            throw new Error(COMMUNITY_MESSAGES.taken);
         }
         else {
             const userSnapshot = await transaction.get(userRef);
@@ -113,7 +134,7 @@ export async function createCommunity(communityIcon: string, communityName: stri
                     transaction.update(publicRef, {communities: arrayUnion(communityId)})
                 }
                 else {
-                    throw new Error('Cannot create new communities with a private profile. Please set your profile to be public before creating communities');
+                    throw new Error(COMMUNITY_MESSAGES.privateProfile.create);
                 }
                 transaction.update(userRef, {communities: arrayUnion(communityId)})
             }
@@ -134,17 +155,17 @@ export async function createCommunity(communityIcon: string, communityName: stri
 
 export async function updateCommunity(communityId: string, communityIcon: string, communityDescription: string, isPublic: boolean) {
     if (communityIcon.trim().length === 0) {
-        throw new Error('Community icon cannot be empty for community creation');    
+        throw new Error(COMMUNITY_MESSAGES.icon);
     }
     if (communityDescription.trim().length === 0) {
-        throw new Error('Community name cannot be empty for community creation'); 
+        throw new Error(COMMUNITY_MESSAGES.description);
     }
 
     const communityRef = doc(db, COLLECTIONS.communities, communityId);
     const newCommunitySnapshot = await getDoc(communityRef);
 
     if (!newCommunitySnapshot.exists()) {
-        throw new Error(`Community with the id, ${communityId}, does not exist.`);
+        throw new Error('That community no longer exists.');
     }
 
     await updateDoc(communityRef, {communityIcon: communityIcon.trim(), description: communityDescription.trim(), isPublic: isPublic});

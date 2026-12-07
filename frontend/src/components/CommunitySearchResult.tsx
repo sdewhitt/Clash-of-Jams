@@ -5,6 +5,7 @@ import type { Community } from "@/lib/schema/types";
 import { useState } from "react";
 import { useNavigate } from "react-router"
 import CommunityRequestButton from "./CommunityRequestButton";
+import { friendlyError } from "@/lib/errors";
 
 interface CommunitySearchResultProps {
     community: Community;
@@ -37,7 +38,7 @@ export default function CommunitySearchResult({ community, activeUid, activeDisp
         } catch (err) {
             console.error("Failed to join community:",  err );
 
-            setError(err instanceof Error ? err.message : "Unable to join community.");
+            setError(friendlyError(err, "Unable to join community."));
         } finally {
             setJoining(false);
         }
@@ -56,7 +57,7 @@ export default function CommunitySearchResult({ community, activeUid, activeDisp
         } catch (err) {
             console.error("Failed to leave community:",  err );
 
-            setError(err instanceof Error ? err.message : "Unable to leave community.");
+            setError(friendlyError(err, "Unable to leave community."));
         } finally {
             setLeaving(false);
         }

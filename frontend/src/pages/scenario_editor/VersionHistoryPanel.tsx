@@ -31,6 +31,7 @@ import {
   versionLabel,
   versionShareUrl,
 } from '@/pages/scenario_editor/versions'
+import { friendlyError } from '@/lib/errors'
 
 type Notice = { kind: 'info' | 'error'; message: string }
 
@@ -385,5 +386,5 @@ function RenameForm({
 }
 
 function messageOf(error: unknown) {
-  return error instanceof Error ? error.message : 'Something went wrong. Try again.'
+  return friendlyError(error, 'Something went wrong. Try again.')
 }
