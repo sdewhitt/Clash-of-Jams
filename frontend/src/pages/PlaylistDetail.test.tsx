@@ -116,17 +116,19 @@ describe('PlaylistDetail', () => {
       '/playlists/p1/scenarios/a/restore': { body: playlist([entry('a'), entry('b')]) },
     })
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Remove A' }))
+    const settings = within(await screen.findByRole('region', { name: 'Playlist settings' }))
+    const undo = settings.getByRole('button', { name: 'Undo Removal' })
+    expect(undo).toBeDisabled()
+    await userEvent.click(screen.getByRole('button', { name: 'Remove A' }))
 
     expect(writes(fetchMock)).toEqual([
       { method: 'DELETE', path: '/playlists/p1/scenarios/a', body: undefined },
     ])
     expect(titles()).toEqual(['B'])
-    const settings = within(screen.getByRole('region', { name: 'Playlist settings' }))
-    expect(settings.getByRole('status')).toHaveTextContent('Removed A.')
-    await userEvent.click(settings.getByRole('button', { name: 'Undo' }))
+    expect(undo).toBeEnabled()
+    await userEvent.click(undo)
     expect(titles()).toEqual(['A', 'B'])
-    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
+    expect(settings.getByRole('button', { name: 'Undo Removal' })).toBeDisabled()
   })
 
   it('renames the playlist', async () => {
