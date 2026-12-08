@@ -3,12 +3,14 @@ import type { Community } from '@/lib/schema/types';
 import { RESTRICTED_NOTICE, isSocialRestricted } from '@/lib/admin';
 import { useAuth } from '@/lib/auth/useAuth';
 import { acceptCommunityRequest, cancelCommunityRequest, declineCommunityRequest, sendCommunityRequest, useRequestStatus } from '@/lib/communities/communityRequests';
+import { Ban } from 'lucide-react';
 import { friendlyError } from '@/lib/errors';
 
 interface CommunityRequestButtonProps {
     community: Community;
     activeUid: string;
     outsiderUid: string;
+    onJoin?: () => Promise<void>;
 }
 
 const buttonStyles = {
@@ -58,7 +60,7 @@ const baseButtonStyle = `
     disabled:hover:scale-100
 `;
 
-export default function CommunityRequestButton({ community, activeUid, outsiderUid }: CommunityRequestButtonProps) {
+export default function CommunityRequestButton({ community, activeUid, outsiderUid, onJoin }: CommunityRequestButtonProps) {
     const {communityStatus, requestType, loading, error: requestLoadError,} = useRequestStatus(community.id, outsiderUid, activeUid);
     const canCancel = communityStatus === 'sent_pending' && requestType === 'community_knock_request' && activeUid === outsiderUid;
 
@@ -90,6 +92,8 @@ export default function CommunityRequestButton({ community, activeUid, outsiderU
         }
     };
 
+    if (!activeUid) return null;
+
     if (loading) {
         return (
             <button
@@ -117,8 +121,29 @@ export default function CommunityRequestButton({ community, activeUid, outsiderU
                 text-md text-ink
                 rounded-lg
             `}>
-                ERROR: {error}
+                {requestLoadError}
             </p>
+        );
+    }
+
+    if (communityStatus === 'blocked' || requestType === 'community_ban') {
+        return (
+            <label 
+                role="status" 
+                className={`
+                    shrink-0
+                    inline-flex 
+                    items-center 
+                    gap-2 px-3 py-2
+                    rounded-full
+                    border border-red-700
+                    bg-red-50  
+                    font-medium text-red-900
+                `}
+            >
+                <Ban size={16} aria-hidden="true" />
+                <span>Banned</span>
+            </label>
         );
     }
 
@@ -133,7 +158,11 @@ export default function CommunityRequestButton({ community, activeUid, outsiderU
     return (
         <div className="flex flex-row gap-2">
 
-            {((!communityStatus || communityStatus === 'declined') && outsiderUid === activeUid) && (
+            {onJoin ? (
+                <button type="button" disabled={disabled} onClick={() => handleAction(unlessRestricted(onJoin))} className={getButtonClass('primary')}>
+                    {processing ? 'Joining...' : 'Join Community'}
+                </button>
+            ) : ((!communityStatus || communityStatus === 'declined') && outsiderUid === activeUid) && (
                 <button
                     disabled={disabled}
                     onClick={() =>
@@ -147,7 +176,7 @@ export default function CommunityRequestButton({ community, activeUid, outsiderU
                 </button>
             )}
 
-            {canCancel && (
+            {!onJoin && canCancel && (
                 <button
                     disabled={disabled}
                     onClick={() =>
@@ -161,7 +190,7 @@ export default function CommunityRequestButton({ community, activeUid, outsiderU
                 </button>
             )}
 
-            {communityStatus === 'recieved_pending' && (
+            {!onJoin && communityStatus === 'recieved_pending' && (
                 <div className="flex gap-2">
 
                     <button

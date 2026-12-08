@@ -26,11 +26,16 @@ export function leaveCommunity(communityId: string): Promise<void> {
 }
 
 export function banCommunityMember(communityId: string, targetUid: string,): Promise<void> {
-  return apiFetch<void>(`/communities/${encodeURIComponent(communityId)}/bans/${encodeURIComponent(targetUid)}`, { method: 'PUT',})
+  return apiFetch<void>(`/communities/${encodeURIComponent(communityId)}/bans/${encodeURIComponent(targetUid)}`, {method: 'PUT',})
 }
 
 export function unbanCommunityMember(communityId: string, targetUid: string,): Promise<void> {
-  return apiFetch<void>(`/communities/${encodeURIComponent(communityId)}/unban/${encodeURIComponent(targetUid)}`, { method: 'PUT',})
+  return apiFetch<void>(`/communities/${encodeURIComponent(communityId)}/unban/${encodeURIComponent(targetUid)}`, {method: 'PUT',})
+}
+
+export function transferCommunityOwnership(communityId: string, targetUid: string): Promise<void> {
+  const query = new URLSearchParams({ target_uid: targetUid })
+  return apiFetch<void>(`/communities/${encodeURIComponent(communityId)}/transfer_ownership?${query}`, {method: 'PATCH',})
 }
 
 export function updateCommunityMemberRole(communityId: string, targetUid: string, role: 'member' | 'moderator',): Promise<void> {
@@ -66,7 +71,7 @@ export async function createCommunity(communityIcon: string, name: string, descr
     })
 }
 
-export async function updateCommunity(communityId: string, communityIcon: string, communityDescription: string, isPublic: boolean, permissions?: { moderatorsCanBanMembers: boolean; membersCanEditPlaylists: boolean }) {
+export async function updateCommunity(communityId: string, communityIcon: string, communityDescription: string, isPublic: boolean, permissions?: { membersCanInviteNewMembers: boolean; moderatorsCanBanMembers: boolean; membersCanEditPlaylists: boolean }) {
     if (communityIcon.trim().length === 0) {
         throw new Error(COMMUNITY_MESSAGES.icon);
     }
