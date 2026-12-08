@@ -4,6 +4,8 @@ import { useState } from "react";
 import { useNavigate } from "react-router"
 import CommunityRequestButton from "./CommunityRequestButton";
 import { friendlyError } from "@/lib/errors";
+import { isSocialRestricted, RESTRICTED_NOTICE } from "@/lib/admin";
+import { useAuth } from "@/lib/auth/useAuth";
 
 interface CommunitySearchResultProps {
     community: Community;
@@ -14,8 +16,10 @@ interface CommunitySearchResultProps {
   
 export default function CommunitySearchResult({ community, activeUid, member, }: CommunitySearchResultProps) {
     const navigate = useNavigate();
+    const restricted = isSocialRestricted(useAuth().profile);
     const initials = community.name?.charAt(0) || "?";
 
+    const [joining, setJoining] = useState(false);
     const [leaving, setLeaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
@@ -26,7 +30,9 @@ export default function CommunitySearchResult({ community, activeUid, member, }:
             setJoining(true);
             setError(null);
 
-            if (restricted) throw new Error(RESTRICTED_NOTICE);
+            if (restricted) {
+                throw new Error(RESTRICTED_NOTICE);
+            }
             await joinCommunity(community.id);
 
             navigate(`/community/${encodeURIComponent(community.id)}`, { replace: true });
