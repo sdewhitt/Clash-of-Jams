@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { removeFriend } from '@/lib/friendship/friendManagement';
 import { acceptFriendRequest, declineFriendRequest, sendFriendRequest, useFriendshipStatus } from '@/lib/friendship/friendRequests';
+import { friendlyError } from '@/lib/errors';
 
 interface FriendRequestButtonProps {
     currentUid: string;
@@ -69,9 +70,7 @@ export default function FriendRequestButton({ currentUid, profileUid, }: FriendR
             console.error('Friendship action failed:', err);
 
             setError(
-                err instanceof Error
-                    ? err.message
-                    : 'Something went wrong.'
+                friendlyError(err, 'Something went wrong.')
             );
 
         } finally {

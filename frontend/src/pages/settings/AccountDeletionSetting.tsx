@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router'
 import { signOutCurrentUser } from '@/lib/auth/account'
 import { requestAccountDeletion } from '@/lib/auth/deletion'
 import { useAuth } from '@/lib/auth/useAuth'
+import { friendlyError } from '@/lib/errors'
 
 export function AccountDeletionSetting() {
   const { user } = useAuth()
@@ -24,7 +25,7 @@ export function AccountDeletionSetting() {
       await signOutCurrentUser()
       navigate('/login', { replace: true, state: { purgeAt } })
     } catch (error) {
-      setError(error instanceof Error ? error.message : 'Could not schedule account deletion.')
+      setError(friendlyError(error, 'Could not schedule account deletion.'))
     } finally {
       setBusy(false)
     }

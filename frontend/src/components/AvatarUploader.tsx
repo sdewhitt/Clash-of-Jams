@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { processImage } from "@/lib/profile/userProfile";
+import { friendlyError } from "@/lib/errors";
 
 type AvatarUploadProps = {
     onAvatarUpdated: (url: string) => void;
@@ -28,9 +29,7 @@ export function AvatarUploader({ onAvatarUpdated, }: AvatarUploadProps) {
             console.error(error);
 
             setError(
-                error instanceof Error
-                    ? error.message
-                    : "Failed to upload avatar."
+                friendlyError(error, "Failed to upload avatar.")
             );
 
         } finally {

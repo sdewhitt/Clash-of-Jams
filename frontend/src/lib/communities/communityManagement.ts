@@ -45,7 +45,26 @@ export function updateCommunityMemberRole(communityId: string, targetUid: string
   )
 }
 
-export function createCommunity(communityIcon: string, name: string, description: string, isPublic: boolean) {
+/** Story #86: one message per rule, each naming the field to fix. */
+export const COMMUNITY_MESSAGES = {
+    icon: 'Choose an icon for your community.',
+    nameEmpty: 'Give your community a name.',
+    nameLength: 'Community names must be 3-40 characters long.',
+    description: 'Add a short description of your community.',
+} as const;
+
+/** The first rule the new community breaks, checked here so each gets its own message. */
+export function communityProblem(communityIcon: string, name: string, description: string): string | null {
+    if (communityIcon.trim().length === 0) return COMMUNITY_MESSAGES.icon;
+    if (name.trim().length === 0) return COMMUNITY_MESSAGES.nameEmpty;
+    if (name.trim().length < 3 || name.trim().length > 40) return COMMUNITY_MESSAGES.nameLength;
+    if (description.trim().length === 0) return COMMUNITY_MESSAGES.description;
+    return null;
+}
+
+export async function createCommunity(communityIcon: string, name: string, description: string, isPublic: boolean) {
+    const problem = communityProblem(communityIcon, name, description);
+    if (problem) throw new Error(problem);
     return apiFetch<string>('/communities', {
         method: 'POST',
         body: JSON.stringify({ communityIcon, name, description, isPublic }),
@@ -54,17 +73,17 @@ export function createCommunity(communityIcon: string, name: string, description
 
 export async function updateCommunity(communityId: string, communityIcon: string, communityDescription: string, isPublic: boolean, permissions?: { membersCanInviteNewMembers: boolean; moderatorsCanBanMembers: boolean; membersCanEditPlaylists: boolean }) {
     if (communityIcon.trim().length === 0) {
-        throw new Error('Community icon cannot be empty for community creation');    
+        throw new Error(COMMUNITY_MESSAGES.icon);
     }
     if (communityDescription.trim().length === 0) {
-        throw new Error('Community name cannot be empty for community creation'); 
+        throw new Error(COMMUNITY_MESSAGES.description);
     }
 
     const communityRef = doc(db, COLLECTIONS.communities, communityId);
     const newCommunitySnapshot = await getDoc(communityRef);
 
     if (!newCommunitySnapshot.exists()) {
-        throw new Error(`Community with the id, ${communityId}, does not exist.`);
+        throw new Error('That community no longer exists.');
     }
 
     await updateDoc(communityRef, {communityIcon: communityIcon.trim(), description: communityDescription.trim(), isPublic, ...permissions});
