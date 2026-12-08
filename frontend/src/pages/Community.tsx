@@ -1,4 +1,4 @@
-import { useNavigate, useParams } from "react-router";
+import { useLocation, useNavigate, useParams } from "react-router";
 import { useAuth } from "@/lib/auth/useAuth";
 import { apiFetch } from "@/lib/api";
 import { BackButton } from "@/components/BackButton";
@@ -1227,7 +1227,8 @@ export function UserCommunity() {
     const [community, setCommunity] = useState<Community | null>(null);
     const [members, setMembers] = useState<CommunityMembership[]>([]);
 
-    const [selectedSetting, setSelectedSetting] = useState<CommunitySections>("announcements");
+    const { state } = useLocation();
+    const [selectedSetting, setSelectedSetting] = useState<CommunitySections>(state?.section === "playlists" ? "playlists" : "announcements");
     const [initials, setInitials] = useState<string>("");
 
     const [loading, setLoading] = useState(true);

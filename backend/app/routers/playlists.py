@@ -131,7 +131,9 @@ def _delete_playlist(tx, playlist_id, uid):
     playlist = _owned(playlist_id, uid, tx)
     if playlist.get("communityId") and not playlist["canDelete"]:
         raise HTTPException(403, "Only owners and moderators can delete community playlists")
-    tx.delete(db.collection("playlists").document(playlist_id))
+    ref = db.collection("playlists").document(playlist_id)
+    tx.delete(ref.collection("history").document("lastRemoval"))
+    tx.delete(ref)
 
 
 @router.post(
@@ -184,7 +186,32 @@ def _remove_scenario(tx, playlist_id, uid, scenario_id):
         )
 
     remaining_scenarios = [scenario for scenario in playlist["scenarioIds"] if scenario != scenario_id]
+    undo_ref = db.collection("playlists").document(playlist_id).collection("history").document("lastRemoval")
+    tx.set(undo_ref, {"uid": uid, "scenarioId": scenario_id, "index": playlist["scenarioIds"].index(scenario_id)})
     return _save_order(tx, playlist, remaining_scenarios)
+
+
+@router.post("/{playlist_id}/scenarios/{scenario_id}/restore", response_model=PlaylistDetail)
+def restore_scenario(playlist_id: str, scenario_id: str, user: CurrentUserDep) -> PlaylistDetail:
+    playlist = _restore_scenario(db.transaction(), playlist_id, user.uid, scenario_id)
+    return _with_entries(playlist, user.uid)
+
+
+@firestore.transactional
+def _restore_scenario(tx, playlist_id, uid, scenario_id):
+    playlist = _owned(playlist_id, uid, tx)
+    undo_ref = db.collection("playlists").document(playlist_id).collection("history").document("lastRemoval")
+    removal = undo_ref.get(transaction=tx).to_dict() or {}
+    if removal.get("scenarioId") != scenario_id or removal.get("uid") != uid:
+        raise HTTPException(409, "This removal can no longer be undone")
+    order = list(playlist["scenarioIds"])
+    if scenario_id in order:
+        raise HTTPException(409, "This scenario is already in the playlist")
+    if len(order) >= MAX_SCENARIOS:
+        raise HTTPException(409, "The playlist is full")
+    order.insert(removal["index"], scenario_id)
+    tx.delete(undo_ref)
+    return _save_order(tx, playlist, order)
 
 
 @router.put("/{playlist_id}/scenarios", response_model=PlaylistDetail)

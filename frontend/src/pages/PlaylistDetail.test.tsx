@@ -113,14 +113,22 @@ describe('PlaylistDetail', () => {
     const fetchMock = renderPlaylist({
       '/playlists/p1': { body: playlist([entry('a'), entry('b')]) },
       '/playlists/p1/scenarios/a': { body: playlist([entry('b')]) },
+      '/playlists/p1/scenarios/a/restore': { body: playlist([entry('a'), entry('b')]) },
     })
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Remove A' }))
+    const settings = within(await screen.findByRole('region', { name: 'Playlist settings' }))
+    const undo = settings.getByRole('button', { name: 'Undo Removal' })
+    expect(undo).toBeDisabled()
+    await userEvent.click(screen.getByRole('button', { name: 'Remove A' }))
 
     expect(writes(fetchMock)).toEqual([
       { method: 'DELETE', path: '/playlists/p1/scenarios/a', body: undefined },
     ])
     expect(titles()).toEqual(['B'])
+    expect(undo).toBeEnabled()
+    await userEvent.click(undo)
+    expect(titles()).toEqual(['A', 'B'])
+    expect(settings.getByRole('button', { name: 'Undo Removal' })).toBeDisabled()
   })
 
   it('renames the playlist', async () => {
@@ -128,7 +136,7 @@ describe('PlaylistDetail', () => {
       '/playlists/p1': { body: playlist([], { name: 'Warmups' }) },
     })
 
-    const field = await screen.findByLabelText('Name')
+    const field = await screen.findByRole('textbox', { name: /^Name:?$/ })
     await userEvent.clear(field)
     await userEvent.type(field, '  Cooldowns ')
     await userEvent.click(screen.getByRole('button', { name: 'Rename' }))
@@ -141,7 +149,7 @@ describe('PlaylistDetail', () => {
   it('won’t rename to an empty name', async () => {
     const fetchMock = renderPlaylist({ '/playlists/p1': { body: playlist([]) } })
 
-    await userEvent.clear(await screen.findByLabelText('Name'))
+    await userEvent.clear(await screen.findByRole('textbox', { name: /^Name:?$/ }))
     await userEvent.click(screen.getByRole('button', { name: 'Rename' }))
 
     expect(screen.getByRole('alert')).toHaveTextContent('A playlist needs a name.')

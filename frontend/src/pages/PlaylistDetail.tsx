@@ -3,7 +3,7 @@
  * anyone it is shared with can see it and play from it.
  */
 import { useEffect, useState, type FormEvent } from 'react'
-import { useNavigate, useParams } from 'react-router'
+import { useLocation, useNavigate, useParams } from 'react-router'
 
 import { BackButton } from '@/components/BackButton'
 import { ProfileButton } from '@/components/ProfileButton'
@@ -14,16 +14,23 @@ import {
   fetchPlaylist,
   playlistUrl,
   removeFromPlaylist,
+  restoreRemovedScenario,
   reorderPlaylist,
   updatePlaylist,
   type PlaylistDetail as Detail,
 } from '@/lib/playlists'
 
+const buttonInteraction =
+  'cursor-pointer border-2 transition-[background-color,border-color,color,scale] duration-150 ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink motion-safe:enabled:active:scale-[0.98] motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-50'
+
 const buttonClass =
-  'cursor-pointer rounded-lg border-2 border-accent-start px-4 py-2 font-bold active:scale-95 disabled:cursor-not-allowed disabled:opacity-50'
+  `${buttonInteraction} rounded-lg border-accent-start bg-accent-start px-4 py-2 font-bold text-slate-950 enabled:hover:border-ink enabled:hover:bg-[color-mix(in_srgb,var(--color-accent-start)_85%,white)] enabled:active:bg-[color-mix(in_srgb,var(--color-accent-start)_90%,black)]`
 
 const smallButtonClass =
-  'cursor-pointer rounded-md border-2 border-accent-start px-2 py-1 text-sm font-semibold hover:bg-accent-start disabled:cursor-not-allowed disabled:opacity-40'
+  `${buttonInteraction} rounded-md border-contrast-start bg-[color-mix(in_srgb,white_90%,var(--color-contrast-start))] px-2 py-1 text-sm font-semibold text-slate-950 enabled:hover:border-ink enabled:hover:bg-[color-mix(in_srgb,white_75%,var(--color-contrast-start))] enabled:active:bg-[color-mix(in_srgb,white_60%,var(--color-contrast-start))]`
+
+const deleteButtonClass =
+  `${buttonInteraction} rounded-md border-red-700 bg-red-50 px-4 py-2 font-semibold text-red-900 enabled:hover:bg-red-100 enabled:active:bg-red-200`
 
 const inputClass = 'rounded-lg border-2 border-accent-start bg-white px-3 py-2 text-black'
 
@@ -38,6 +45,15 @@ export function PlaylistDetail() {
   const { playlistId = '' } = useParams()
   const { user, profile } = useAuth()
   const navigate = useNavigate()
+  const fromCommunity = useLocation().state?.fromCommunity
+  function returnToList() {
+    if (typeof fromCommunity === 'string' && fromCommunity) {
+      navigate(`/community/${encodeURIComponent(fromCommunity)}`, { replace: true, state: { section: 'playlists' } })
+    } else {
+      navigate('/playlists', { replace: true })
+    }
+  }
+  const [removed, setRemoved] = useState<{ playlistId: string; scenarioId: string; title: string } | null>(null)
   const [playlist, setPlaylist] = useState<Detail | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
@@ -78,7 +94,7 @@ export function PlaylistDetail() {
     }
   }
 
-  const isOwner = playlist !== null && (playlist.canEdit ?? (playlist.ownerUid === user?.uid))
+  const canEdit = playlist !== null && (playlist.canEdit ?? (playlist.ownerUid === user?.uid))
 
   function move(index: number, by: -1 | 1) {
     if (!playlist) return
@@ -91,7 +107,7 @@ export function PlaylistDetail() {
     <main className="min-h-screen text-ink">
       <header className="flex flex-wrap items-center justify-between gap-4 border-b-4 border-accent-start bg-linear-to-r from-accent-base-start via-accent-base-middle to-accent-base-end px-6 py-6">
         <div className="flex min-w-0 items-center gap-4">
-          <BackButton onClick={() => navigate('/playlists')} />
+          <BackButton onClick={returnToList} />
           <h1 className="truncate text-3xl font-bold">{playlist?.name ?? 'Playlist'}</h1>
         </div>
         <ProfileButton
@@ -107,8 +123,8 @@ export function PlaylistDetail() {
           <p>Loading the playlist…</p>
         ) : (
           <>
-            {isOwner ? (
-              <OwnerControls
+            {canEdit ? (
+              <PlaylistSettings
                 // Fresh state after a rename, so the field shows the saved name.
                 key={playlist.name}
                 playlist={playlist}
@@ -122,10 +138,19 @@ export function PlaylistDetail() {
                     "Couldn't change sharing.",
                   )
                 }
+                removedTitle={removed?.playlistId === playlist.id ? removed.title : null}
+                onUndo={() => {
+                  if (removed?.playlistId !== playlist.id) return
+                  void save(async () => {
+                    const updated = await restoreRemovedScenario(playlist.id, removed.scenarioId)
+                    setRemoved(null)
+                    return updated
+                  }, "Couldn't undo the removal.")
+                }}
                 onDelete={() =>
                   void save(async () => {
                     await deletePlaylist(playlist.id)
-                    navigate('/playlists')
+                    returnToList()
                     return {}
                   }, "Couldn't delete it.")
                 }
@@ -139,7 +164,7 @@ export function PlaylistDetail() {
             {playlist.entries.length === 0 ? (
               <p className="rounded-xl border-2 border-dashed border-accent-start p-5 text-muted">
                 No scenarios in this playlist yet
-                {isOwner && '. Add one from a scenario’s preview on the Solo Play page.'}
+                {canEdit && '. Add one from a scenario’s preview on the Solo Play page.'}
               </p>
             ) : (
               <ol aria-label="Scenarios" className="flex flex-col gap-3">
@@ -148,7 +173,7 @@ export function PlaylistDetail() {
                   return (
                     <li
                       key={entry.scenarioId}
-                      className="flex flex-wrap items-center gap-3 rounded-xl border-3 border-accent-start bg-linear-to-r from-accent-base-start via-accent-base-middle to-accent-base-end px-5 py-3"
+                      className="flex flex-wrap items-center gap-3 rounded-xl border-3 border-accent-start bg-radial from-accent-base-start via-accent-base-middle to-accent-base-end px-5 py-3"
                     >
                       <span className="w-6 text-right text-sm text-muted tabular-nums">
                         {index + 1}
@@ -166,7 +191,7 @@ export function PlaylistDetail() {
                         )}
                       </div>
 
-                      {isOwner && (
+                      {canEdit && (
                         <div className="flex gap-1">
                           <button
                             type="button"
@@ -192,7 +217,11 @@ export function PlaylistDetail() {
                             disabled={saving}
                             onClick={() =>
                               void save(
-                                () => removeFromPlaylist(playlist.id, entry.scenarioId),
+                                async () => {
+                                  const updated = await removeFromPlaylist(playlist.id, entry.scenarioId)
+                                  setRemoved({ playlistId: playlist.id, scenarioId: entry.scenarioId, title })
+                                  return updated
+                                },
                                 "Couldn't remove it.",
                               )
                             }
@@ -208,7 +237,7 @@ export function PlaylistDetail() {
                           type="button"
                           aria-label={`Play ${title}`}
                           onClick={() => navigate(`/play/${entry.scenarioId}`)}
-                          className={`${buttonClass} bg-accent-start`}
+                          className={buttonClass}
                         >
                           Play
                         </button>
@@ -225,19 +254,16 @@ export function PlaylistDetail() {
   )
 }
 
-function OwnerControls({
-  playlist,
-  saving,
-  onRename,
-  onShare,
-  onDelete,
-}: {
+function PlaylistSettings({ playlist, saving, removedTitle, onUndo, onRename, onShare, onDelete }: {
+  removedTitle: string | null
+  onUndo: () => void
   playlist: Detail
   saving: boolean
   onRename: (name: string) => void
   onShare: (isPublic: boolean) => void
   onDelete: () => void
 }) {
+  const navigate = useNavigate()
   const [name, setName] = useState(playlist.name)
   const [nameError, setNameError] = useState<string | null>(null)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
@@ -264,10 +290,12 @@ function OwnerControls({
   }
 
   return (
-    <section aria-label="Playlist settings" className="flex flex-col gap-4">
-      <form onSubmit={rename} className="flex flex-wrap items-end gap-3">
+    <section aria-labelledby="playlist-settings" className="space-y-4 rounded-xl border-2 border-accent-start p-4 sm:p-5">
+      <h2 id="playlist-settings" className="text-2xl font-bold border-b border-ink">Playlist settings</h2>
+
+      <form onSubmit={rename} className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
         <label className="flex min-w-0 flex-1 flex-col gap-1">
-          <span className="text-sm font-semibold">Name</span>
+          <span className="text-sm font-semibold">Name:</span>
           <input
             value={name}
             onChange={(e) => setName(e.target.value)}
@@ -278,60 +306,66 @@ function OwnerControls({
         <button type="submit" disabled={saving} className={buttonClass}>
           Rename
         </button>
-        {nameError && (
-          <p role="alert" className="w-full text-sm">
-            {nameError}
-          </p>
-        )}
+        {nameError && <p role="alert" className="w-full text-sm">{nameError}</p>}
       </form>
 
-      <div className="flex flex-wrap items-center gap-3">
-        {!playlist.communityId && <label className="flex cursor-pointer items-center gap-2">
-          <input
-            type="checkbox"
-            checked={playlist.isPublic}
-            disabled={saving}
-            onChange={(e) => onShare(e.target.checked)}
-            className="size-4"
-          />
-          Share with anyone who has the link
-        </label>}
-        {playlist.isPublic && (
-          <button type="button" onClick={() => void copyLink()} className={smallButtonClass}>
-            {copied ? 'Link copied' : 'Copy link'}
-          </button>
-        )}
-
-        {(playlist.canDelete ?? !playlist.communityId) && <div className="ml-auto flex items-center gap-2">
-          {confirmingDelete ? (
-            <>
-              <span className="text-sm">Delete this playlist?</span>
-              <button
-                type="button"
-                disabled={saving}
-                onClick={onDelete}
-                className={`${smallButtonClass} bg-accent-start`}
-              >
-                Yes, delete
-              </button>
-              <button
-                type="button"
-                onClick={() => setConfirmingDelete(false)}
-                className={smallButtonClass}
-              >
-                Cancel
-              </button>
-            </>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setConfirmingDelete(true)}
-              className={smallButtonClass}
-            >
-              Delete playlist
+      {!playlist.communityId && (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
+          <label className="flex cursor-pointer items-center gap-2">
+            <input
+              type="checkbox"
+              checked={playlist.isPublic}
+              disabled={saving}
+              onChange={(e) => onShare(e.target.checked)}
+              className="size-4 shrink-0"
+            />
+            Share with anyone who has the link
+          </label>
+          {playlist.isPublic && (
+            <button type="button" onClick={() => void copyLink()} className={smallButtonClass}>
+              {copied ? 'Link copied' : 'Copy link'}
             </button>
           )}
-        </div>}
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center gap-3 border-t border-line pt-4">
+       
+        <button
+          onClick={() => navigate('/scenario_search')}
+          className={buttonClass}
+        >
+          Find More Scenarios
+        </button>
+
+        <button 
+          type="button" 
+          disabled={saving || removedTitle === null} 
+          onClick={onUndo} 
+          className={buttonClass}
+        >
+          Undo Removal
+        </button>
+
+        {(playlist.canDelete ?? !playlist.communityId) && (
+          <div className="flex flex-wrap items-center gap-3">
+            {confirmingDelete ? (
+              <>
+                <span className="text-md">Delete this playlist?</span>
+                <button type="button" disabled={saving} onClick={() => setConfirmingDelete(false)} className={smallButtonClass}>
+                  Cancel
+                </button>
+                <button type="button" disabled={saving} onClick={onDelete} className={deleteButtonClass}>
+                  Yes, delete
+                </button>
+              </>
+            ) : (
+              <button type="button" disabled={saving} onClick={() => setConfirmingDelete(true)} className={deleteButtonClass}>
+                Delete playlist
+              </button>
+            )}
+          </div>
+        )}
       </div>
     </section>
   )
