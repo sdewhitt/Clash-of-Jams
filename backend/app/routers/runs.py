@@ -115,9 +115,11 @@ def validate_run(run_id: str, user: CurrentUserDep) -> RunValidationResult:
     # Ids come from the client; an empty one or one with a slash is not a document path.
     if _is_document_id(scenario_id) and _is_document_id(version_id):
         scenario_ref = db.collection("scenarios").document(scenario_id)
-        if scenario_ref.get().exists:
-            version_snapshot = scenario_ref.collection("versions").document(version_id).get()
-            version = version_snapshot.to_dict() if version_snapshot.exists else None
+        version_ref = scenario_ref.collection("versions").document(version_id)
+        # One batched read for both, not two round trips (story #68).
+        snapshots = {snap.reference.path: snap for snap in db.get_all([scenario_ref, version_ref])}
+        if snapshots[scenario_ref.path].exists and snapshots[version_ref.path].exists:
+            version = snapshots[version_ref.path].to_dict()
 
     reason = check_run(run, version)
     validation = RunValidation.REJECTED if reason else RunValidation.ACCEPTED

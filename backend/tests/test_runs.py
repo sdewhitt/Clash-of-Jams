@@ -12,8 +12,9 @@ from app.routers.runs import check_run
 
 
 class FakeSnapshot:
-    def __init__(self, data: dict | None) -> None:
+    def __init__(self, data: dict | None, reference: "FakeRef | None" = None) -> None:
         self._data = data
+        self.reference = reference
         self.exists = data is not None
 
     def to_dict(self) -> dict | None:
@@ -29,7 +30,7 @@ class FakeRef:
         return FakeCollection(self.store, f"{self.path}/{name}")
 
     def get(self) -> FakeSnapshot:
-        return FakeSnapshot(self.store.get(self.path))
+        return FakeSnapshot(self.store.get(self.path), self)
 
 
 class FakeCollection:
@@ -66,6 +67,9 @@ class FakeDb:
 
     def batch(self) -> FakeBatch:
         return FakeBatch(self.store)
+
+    def get_all(self, refs: list[FakeRef]) -> list[FakeSnapshot]:
+        return [FakeSnapshot(self.store.get(ref.path), ref) for ref in refs]
 
 
 def make_version() -> dict:
@@ -217,3 +221,22 @@ def test_speeds_outside_0_3x_to_3x_are_rejected() -> None:
         run = make_run()
         run["speedMultiplier"] = speed
         assert check_run(run, make_version()) == "Speed multiplier is out of range"
+
+
+def test_validate_reads_scenario_and_version_in_one_round_trip(
+    client: TestClient, db: FakeDb, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Story #68: the run, then one batched read for its scenario and version."""
+    seed(db, make_run(get_settings().auth_dev_uid))
+    reads: list[str] = []
+    original_get, original_get_all = FakeRef.get, FakeDb.get_all
+    monkeypatch.setattr(FakeRef, "get", lambda ref: reads.append("get") or original_get(ref))
+    monkeypatch.setattr(
+        FakeDb, "get_all", lambda db, refs: reads.append("get_all") or original_get_all(db, refs)
+    )
+
+    response = client.post("/api/v1/runs/run1/validate")
+
+    assert response.json()["validation"] == "accepted"
+    assert reads == ["get", "get_all"]
+

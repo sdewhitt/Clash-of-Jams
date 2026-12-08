@@ -111,7 +111,12 @@ export function PlayScenario() {
         if (!scenarioId || !user) return
         async function load(id: string, uid: string) {
             try {
-                const { scenario, version } = await loadScenario(id, versionId)
+                // Settings are optional: play with defaults if they can't be read. They are
+                // read alongside the scenario rather than after it, saving a round trip.
+                const [{ scenario, version }, settings] = await Promise.all([
+                    loadScenario(id, versionId),
+                    getUserSettings(uid).catch(() => null),
+                ])
                 const part = version?.chart.parts.find((candidate) => candidate.notes.length > 0)
                 const notes = part?.notes ?? []
                 if (versionId && !version) {
@@ -122,8 +127,6 @@ export function PlayScenario() {
                     setLoadError("This scenario has no notes to play yet.")
                     return
                 }
-                // Settings are optional: play with defaults if they can't be read.
-                const settings = await getUserSettings(uid).catch(() => null)
                 setPlayable({
                     title: scenario.title,
                     versionId: version.id,
