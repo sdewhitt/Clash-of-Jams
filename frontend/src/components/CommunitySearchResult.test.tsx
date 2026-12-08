@@ -20,7 +20,7 @@ it.each([true, false])('updates search actions after a ban or unban (public=%s)'
 
   status.mockReturnValue({ communityStatus: 'blocked', requestType: 'community_ban' })
   view.rerender(card())
-  expect(screen.getByRole('status')).toHaveTextContent('You are banned from this community.')
+  expect(screen.getByRole('status')).toHaveTextContent('Banned')
   expect(screen.queryByRole('button')).toBeNull()
 
   status.mockReturnValue({ communityStatus: null })
