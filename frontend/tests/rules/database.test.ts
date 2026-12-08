@@ -668,3 +668,21 @@ it('lets the owner republish a legacy private profile while protecting role and 
   batch.set(doc(owner, 'publicProfile', ALICE), { uid: ALICE, friends: [], communities: [] })
   await assertSucceeds(batch.commit())
 })
+
+it('limits the community ban list to owners and moderators with ban permission', async () => {
+  const community = 'communities/jazz'
+  const requests = community + '/requests'
+  await seed(env(), [
+    [community, { ownerUid: ALICE }],
+    [community + '/members/' + BOB, { role: 'moderator' }],
+    [requests + '/jazz_target', { requestType: 'community_ban', status: 'blocked' }],
+  ])
+  const bans = (uid: string) => getDocs(query(collection(as(env(), uid), requests),
+    where('requestType', '==', 'community_ban'), where('status', '==', 'blocked')))
+  await assertSucceeds(bans(ALICE))
+  await assertFails(bans(BOB))
+  await seed(env(), [[community, { ownerUid: ALICE, moderatorsCanBanMembers: true }]])
+  await assertSucceeds(bans(BOB))
+  await assertFails(bans('outsider'))
+  await assertFails(getDocs(collection(as(env(), BOB), requests)))
+})

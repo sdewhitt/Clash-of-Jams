@@ -7,7 +7,7 @@ import { NotificationButton } from "@/components/NotificationButton";
 import { LiveElo } from "@/components/LiveElo";
 import { useEffect, useState } from "react";
 import { INSTRUMENTS, type Community, type CommunityMembership, type CommunityRole, type Instrument, } from "@/lib/schema/types";
-import { banCommunityMember, transferCommunityOwnership, updateCommunity, updateCommunityMemberRole } from "@/lib/communities/communityManagement";
+import { unbanCommunityMember, banCommunityMember, transferCommunityOwnership, updateCommunity, updateCommunityMemberRole } from "@/lib/communities/communityManagement";
 import { deleteCommunityAnnouncement, subscribeCommunityAnnouncements, type CommunityNotification } from "@/lib/communities/communityNotifications";
 import { getCommunityInformation } from "@/lib/communities/communitySearch";
 import { processImage } from "@/lib/profile/userProfile";
@@ -23,7 +23,7 @@ import type { CommunityRequest } from "@/lib/schema/types";
 import { getFriendName } from "@/lib/friendship/friendRequests";
 import { acceptCommunityRequest, declineCommunityRequest } from "@/lib/communities/communityRequests";
 import { PlaylistPanel } from "./Playlists";
-import { Ban } from "lucide-react";
+import { Ban, Swords } from "lucide-react";
 
 type CommunitySections =
     | "playlists"
@@ -51,16 +51,16 @@ type CommunityContentProps = {
     refreshData: () => void;
 };
 
-type PendingKnockRow = Pick<CommunityRequest, "outsiderUid"> & {
+type ReviewRow = Pick<CommunityRequest, "outsiderUid"> & {
     id: string;
     name: string;
     requestCreated: Timestamp;
 };
 
-function PendingKnocks({ communityId, onAccept, onDecline, }: { communityId: string; onAccept: (outsiderUid: string) => Promise<void>; onDecline: (outsiderUid: string) => Promise<void>; }) {
+function CommunityReviewList({ communityId, banned }: { communityId: string; banned: boolean }) {
     const navigate = useNavigate();
     
-    const [rows, setRows] = useState<PendingKnockRow[]>([]);
+    const [rows, setRows] = useState<ReviewRow[]>([]);
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState<string | null>(null);
     const [actionError, setActionError] = useState<string | null>(null);
@@ -69,14 +69,14 @@ function PendingKnocks({ communityId, onAccept, onDecline, }: { communityId: str
     useEffect(() => {
         let revision = 0;
 
-        const pendingKnocks = query(
+        const reviewQuery = query(
             collection(db, communityRequestsPath(communityId)),
-            where("requestType", "==", "community_knock_request"),
-            where("status", "==", "pending"),
+            where("requestType", "==", banned ? "community_ban" : "community_knock_request"),
+            where("status", "==", banned ? "blocked" : "pending"),
         );
 
         const unsubscribe = onSnapshot(
-            pendingKnocks,
+            reviewQuery,
             async snapshot => {
                 const current = ++revision;
                 const nextRows = await Promise.all(
@@ -99,9 +99,9 @@ function PendingKnocks({ communityId, onAccept, onDecline, }: { communityId: str
             },
             (err) => {
                 ++revision;
-                console.error("Failed to listen for pending knocks:", err);
+                console.error("Failed to load community review list:", err);
                 setRows([]);
-                setLoadError("Unable to load pending join requests.");
+                setLoadError(banned ? "Unable to load banned users." : "Unable to load pending join requests.");
                 setLoading(false);
             },
         );
@@ -110,9 +110,9 @@ function PendingKnocks({ communityId, onAccept, onDecline, }: { communityId: str
             ++revision;
             unsubscribe();
         };
-    }, [communityId]);
+    }, [communityId, banned]);
 
-    async function handleDecision(row: PendingKnockRow, decide: (outsiderUid: string) => Promise<void>,) {
+    async function handleDecision(row: ReviewRow, decide: (outsiderUid: string) => Promise<void>,) {
         if (processingId) return;
 
         setProcessingId(row.id);
@@ -131,11 +131,11 @@ function PendingKnocks({ communityId, onAccept, onDecline, }: { communityId: str
 
     if (loading) {
         return (
-            <div className="flex min-h-screen flex-col items-center justify-center gap-4">
+            <div className="flex min-h-full flex-col items-center justify-center gap-4">
                 <div className="h-12 w-12 animate-spin rounded-full border-4 border-accent-start border-t-transparent" />
     
                 <h1 className="text-3xl font-bold text-ink">
-                    Loading pending requests...
+                    {banned ? "Loading banned users..." : "Loading pending requests..."}
                 </h1>
             </div>
         );
@@ -152,7 +152,22 @@ function PendingKnocks({ communityId, onAccept, onDecline, }: { communityId: str
                 <p role="alert">{actionError}</p>
             )}
             {rows.length === 0 && (
-                <p>No pending join requests.</p>
+                <p
+                    className={`
+                        w-full
+                        h-full
+                        rounded-lg
+                        px-4 py-4
+                        bg-radial
+                        from-accent-start
+                        via-accent-middle
+                        to-accent-end
+                        border border-ink
+                        text-2xl text-center text-ink
+                    `}
+                >
+                    {banned ? "No Users Banned From The Community." : "No Pending Join Requests"}
+                </p>
             )}
 
             {rows.map(row => (
@@ -186,7 +201,7 @@ function PendingKnocks({ communityId, onAccept, onDecline, }: { communityId: str
                         </div>
 
                         <div className="text-sm">
-                            Request Sent:{" "}
+                            {banned ? "Banned On:" : "Request Sent:"}{" "}
                             {row.requestCreated.toDate().toLocaleDateString()}
                         </div>
                     </div>
@@ -196,7 +211,8 @@ function PendingKnocks({ communityId, onAccept, onDecline, }: { communityId: str
                             disabled={processingId !== null}
                             onClick={(event) => {
                                 event.stopPropagation();
-                                void handleDecision(row, onAccept)
+                                if (banned && !window.confirm(`Unban ${row.name}? They will be able to join or request membership again.`)) return;
+                                void handleDecision(row, uid => banned ? unbanCommunityMember(communityId, uid) : acceptCommunityRequest(communityId, uid))
                             }}
                             className={`
                                 rounded-lg
@@ -207,14 +223,14 @@ function PendingKnocks({ communityId, onAccept, onDecline, }: { communityId: str
                                 text-white
                             `}
                         >
-                            Accept
+                            {banned ? "Unban" : "Accept"}
                         </button>
-                        <button
+                        {!banned && <button
                             type="button"
                             disabled={processingId !== null}
                             onClick={(event) => {
                                 event.stopPropagation();
-                                void handleDecision(row, onDecline)
+                                void handleDecision(row, uid => declineCommunityRequest(communityId, uid))
                             }}
                             className={`
                                 rounded-lg
@@ -226,7 +242,7 @@ function PendingKnocks({ communityId, onAccept, onDecline, }: { communityId: str
                             `}
                         >
                             Decline
-                        </button>
+                        </button>}
                     </div>
                 </div>
             ))}
@@ -272,13 +288,15 @@ function CommunityContent({selectedSetting, activeUid, community, members, membe
 
     const [transferTarget, setTransferTarget] = useState<string | null>(null);
     const [transferError, setTransferError] = useState<string | null>(null);
-    const [membersView, setMembersView] = useState<"members" | "pending">("members");
+    const [membersView, setMembersView] = useState<"members" | "pending" | "banned">("members");
 
     const currentMembership = members.find( (member) => member.uid === activeUid );
     const memberRole = currentMembership?.role;
 
     const canInviteMembers = (memberRole === "owner" || memberRole === "moderator") || (memberRole === "member" && community.membersCanInviteNewMembers === true);
     const canReviewKnocks = community.ownerUid === activeUid || memberRole === "moderator";
+    const canReviewBans = community.ownerUid === activeUid || (memberRole === "moderator" && community.moderatorsCanBanMembers === true);
+    const showingBanned = canReviewBans && membersView === "banned";
     const showingPending = canReviewKnocks && membersView === "pending";
 
     async function handleUpload( event: ChangeEvent<HTMLInputElement> ) {
@@ -710,70 +728,47 @@ function CommunityContent({selectedSetting, activeUid, community, members, membe
                 <div className="w-full h-full rounded-lg bg-radial from-accent-base-start via-accent-base-middle to-accent-base-end border-2 border-accent-start inset-shadow-sm">
                     <div className="flex h-full min-h-0 flex-col gap-2 p-2 sm:gap-4 sm:p-6">
                         {canReviewKnocks && (
-                            <div role="group" aria-label="Friend list view" className="grid shrink-0 grid-cols-2 items-stretch gap-2 sm:mx-6">
-                                <button
-                                    type="button"
-                                    aria-pressed={membersView === "members"}
-                                    onClick={() => setMembersView("members")}
-                                    className={`
-                                        min-w-0
-                                        rounded-lg 
-                                        px-4 py-2 
-                                        bg-linear-to-b
-                                        from-contrast-start
-                                        via-contrast-middle
-                                        to-contrast-end
-                                        border-2 border-contrast-start
-                                        brightness-80
-                                        aria-pressed:brightness-100
-                                        text-ink
-                                        hover:scale-102
-                                        hover:brightness-120
-                                        active:scale-99
-                                        active:opacity-30%
-                                        active:brightness-60
-                                        transition
-                                        duration-200
-                                    `}
-                                >
-                                    Members
-                                </button>
-                                <button
-                                    type="button"
-                                    aria-pressed={membersView === "pending"}
-                                    onClick={() => setMembersView("pending")}
-                                    className={`
-                                        min-w-0
-                                        rounded-lg
-                                        px-4 py-2
-                                        bg-linear-to-b
-                                        from-contrast-start
-                                        via-contrast-middle
-                                        to-contrast-end
-                                        border-2 border-contrast-start
-                                        brightness-80
-                                        aria-pressed:brightness-100
-                                        text-ink
-                                        hover:scale-102
-                                        hover:brightness-120
-                                        active:scale-99
-                                        active:opacity-30%
-                                        active:brightness-60
-                                        transition
-                                        duration-200
-                                    `}
-                                >
-                                    Pending requests
-                                </button>
+                            <div role="group" aria-label="Community member views" className="flex shrink-0 gap-2 sm:mx-6">
+                                {(["members", "pending", "banned"] as const).filter(view => view !== "banned" || canReviewBans).map(view => (
+                                    <button
+                                        key={view}
+                                        type="button"
+                                        aria-pressed={view === (showingPending ? "pending" : showingBanned ? "banned" : "members")}
+                                        onClick={() => setMembersView(view)}
+                                        className={`
+                                            min-w-0 
+                                            flex-1 
+                                            rounded-lg 
+                                            px-1 py-2
+                                            border-2 border-contrast-start 
+                                            bg-linear-to-b 
+                                            from-contrast-start 
+                                            via-contrast-middle 
+                                            to-contrast-end  
+                                            text-ink 
+                                            brightness-80 
+                                            aria-pressed:brightness-110 
+                                            sm:px-4
+                                            hover:scale-102
+                                            hover:brightness-130
+                                            active:scale-99
+                                            active:opacity-30%
+                                            active:brightness-60
+                                            transition
+                                            duration-200
+                                        `}
+                                    >
+                                        {{ members: "Members", pending: "Pending Requests", banned: "Banned Users" }[view]}
+                                    </button>
+                                ))}
                             </div>
                         )}
-                        {showingPending ? (
+                        {showingPending || showingBanned ? (
                             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-                                <PendingKnocks
-                                    key={`${community.id}:${activeUid}`}
+                                <CommunityReviewList
+                                    key={`${community.id}:${activeUid}:${membersView}`}
                                     communityId={community.id}
-                                    onAccept={outsiderUid => acceptCommunityRequest(community.id, outsiderUid)}
-                                    onDecline={outsiderUid => declineCommunityRequest(community.id, outsiderUid)}
+                                    banned={showingBanned}
                                 />
                             </div>
                         ) : (
@@ -874,7 +869,7 @@ function CommunityContent({selectedSetting, activeUid, community, members, membe
                                                                     capitalize
                                                                 "
                                                             >
-                                                                Challenge
+                                                                <Swords size={20} /> Challenge
                                                             </button>
                                                         )}
 
