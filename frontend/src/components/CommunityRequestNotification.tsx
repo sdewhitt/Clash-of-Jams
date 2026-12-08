@@ -8,6 +8,7 @@ import { deleteNotification, markNotificationRead } from "@/lib/notifications/re
 import { getFriendName } from "@/lib/friendship/friendRequests";
 import { useNavigate } from "react-router";
 import { Trash } from "lucide-react";
+import { friendlyError } from "@/lib/errors";
 
 interface CommunityRequestNotificationProps {
     activeUid: string;
@@ -119,9 +120,7 @@ export function CommunityRequestNotification({activeUid, notification,}: Communi
             console.error("Failed to accept community request:", err);
 
             setError(
-                err instanceof Error
-                    ? err.message
-                    : "Unable to accept community request."
+                friendlyError(err, "Unable to accept community request.")
             );
         } finally {
             setProcessing(false);
@@ -141,9 +140,7 @@ export function CommunityRequestNotification({activeUid, notification,}: Communi
             console.error("Failed to decline community request:", err);
 
             setError(
-                err instanceof Error
-                    ? err.message
-                    : "Unable to decline community request."
+                friendlyError(err, "Unable to decline community request.")
             );
         } finally {
             setProcessing(false);

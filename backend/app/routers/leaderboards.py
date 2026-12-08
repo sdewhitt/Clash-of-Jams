@@ -2,11 +2,11 @@ from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Query
+from google.cloud.firestore_v1.base_query import FieldFilter, Or
 
 from app.dependencies import CurrentUserDep
-from app.schemas import LeaderboardEntry, LeaderboardResponse, RunSummary, SkillRating, Instrument
-from app.firebase import get_firestore_client, firestore
-from google.cloud.firestore_v1.base_query import FieldFilter, Or
+from app.firebase import firestore, get_firestore_client
+from app.schemas import Instrument, LeaderboardEntry, LeaderboardResponse, RunSummary, SkillRating
 
 router = APIRouter(prefix="/leaderboards", tags=["leaderboards"])
 db = get_firestore_client()

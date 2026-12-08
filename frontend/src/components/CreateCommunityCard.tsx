@@ -5,6 +5,7 @@ import { useNavigate } from "react-router";
 import { createPortal } from "react-dom";
 import { createCommunity } from "@/lib/communities/communityManagement";
 import { processImage } from "@/lib/profile/userProfile";
+import { friendlyError } from "@/lib/errors";
 
 type CreateCommunityCardProps = {
     ownerUid: string;
@@ -45,9 +46,7 @@ export function CreateCommunityCard(props: CreateCommunityCardProps) {
             console.error(error);
 
             setError(
-                error instanceof Error
-                    ? error.message
-                    : "Failed to upload avatar."
+                friendlyError(error, "Failed to upload avatar.")
             );
 
         } finally {
@@ -70,7 +69,7 @@ export function CreateCommunityCard(props: CreateCommunityCardProps) {
         } catch (err) {
             console.error("Failed to create community:",  err );
 
-            setError(err instanceof Error ? err.message : "Unable to create community.");
+            setError(friendlyError(err, "Unable to create community."));
         } finally {
             setSubmitting(false);
         }

@@ -3,6 +3,7 @@ import { RESTRICTED_NOTICE, isSocialRestricted } from "@/lib/admin";
 import { useAuth } from "@/lib/auth/useAuth";
 import { createPortal } from "react-dom";
 import { createCommunityAnnouncement } from "@/lib/communities/communityNotifications";
+import { friendlyError } from "@/lib/errors";
 
 type CreateCommunityAnnouncementProps = {
     communityId: string;
@@ -46,7 +47,7 @@ export function CreateCommunityAnnouncement(props: CreateCommunityAnnouncementPr
         } catch (err) {
             console.error("Failed to create community announcement:",  err );
 
-            setError(err instanceof Error ? err.message : "Unable to create community announcement.");
+            setError(friendlyError(err, "Unable to create community announcement."));
         } finally {
             setSubmitting(false);
         }

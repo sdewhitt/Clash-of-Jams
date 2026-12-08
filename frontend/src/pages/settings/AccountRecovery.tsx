@@ -2,6 +2,7 @@ import { useState } from 'react'
 
 import { signOutCurrentUser } from '@/lib/auth/account'
 import { restoreAccount, type AccountDeletionState } from '@/lib/auth/deletion'
+import { friendlyError } from '@/lib/errors'
 
 export function AccountRecovery({ account }: { account: AccountDeletionState }) {
   const [busy, setBusy] = useState(false)
@@ -15,7 +16,7 @@ export function AccountRecovery({ account }: { account: AccountDeletionState }) 
     try {
       await restoreAccount()
     } catch (error) {
-      setError(error instanceof Error ? error.message : 'Could not restore your account.')
+      setError(friendlyError(error, 'Could not restore your account.'))
     } finally {
       setBusy(false)
     }

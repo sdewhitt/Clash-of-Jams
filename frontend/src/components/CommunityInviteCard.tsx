@@ -6,6 +6,7 @@ import { searchNonCommunityUsers, searchPublicUsers } from "@/lib/profile/userPr
 import type { CommunityMembership, SearchProfile } from "@/lib/schema/types";
 import { sendCommunityRequest } from "@/lib/communities/communityRequests";
 import UserSearchResult from "./UserSearchResult";
+import { friendlyError } from "@/lib/errors";
 
 type CreateCommunityCardProps = {
     communityId: string;
@@ -133,7 +134,7 @@ export function CommunityInviteCard(props: CreateCommunityCardProps) {
         } catch (err) {
             console.error("Failed to create community:",  err );
 
-            setError(err instanceof Error ? err.message : "Unable to create community.");
+            setError(friendlyError(err, "Unable to create community."));
         } finally {
             setSubmitting(false);
         }

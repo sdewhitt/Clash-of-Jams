@@ -10,6 +10,7 @@ import { useSession } from '@/lib/multiplayer/useSession'
 import { NotificationButton } from '@/components/NotificationButton'
 import { PRESET_MESSAGES } from '@/lib/multiplayer/types'
 import { cancelQueue, getQueueStatus } from '@/lib/matchmaking/api'
+import { friendlyError } from '@/lib/errors'
 
 const button = 
   'cursor-pointer rounded-xl border-2 border-accent-start px-5 py-3 font-bold focus-visible:outline-3 focus-visible:outline-white disabled:cursor-not-allowed disabled:opacity-50'
@@ -97,7 +98,7 @@ export function MultiplayerSession() {
       navigate('/home')
     } catch (failure) {
       leaveRequested.current = false
-      setLeaveError(failure instanceof Error ? failure.message : 'Could not leave the lobby.')
+      setLeaveError(friendlyError(failure, 'Could not leave the lobby.'))
       setLeaving(false)
     }
   }

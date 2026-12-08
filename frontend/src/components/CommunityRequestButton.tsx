@@ -4,6 +4,7 @@ import { RESTRICTED_NOTICE, isSocialRestricted } from '@/lib/admin';
 import { useAuth } from '@/lib/auth/useAuth';
 import { acceptCommunityRequest, cancelCommunityRequest, declineCommunityRequest, sendCommunityRequest, useRequestStatus } from '@/lib/communities/communityRequests';
 import { Ban } from 'lucide-react';
+import { friendlyError } from '@/lib/errors';
 
 interface CommunityRequestButtonProps {
     community: Community;
@@ -83,9 +84,7 @@ export default function CommunityRequestButton({ community, activeUid, outsiderU
             console.error('Community action failed:', err);
 
             setError(
-                err instanceof Error
-                    ? err.message
-                    : 'Something went wrong.'
+                friendlyError(err, 'Something went wrong.')
             );
 
         } finally {

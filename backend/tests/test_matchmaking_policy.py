@@ -1,5 +1,6 @@
 
 import math
+
 import pytest
 
 from algs.matchmaking import (

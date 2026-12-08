@@ -19,6 +19,7 @@ import { findPublicProfile, getUserStatus, updateDoNotDistrub, updatePublicProfi
 import { NotificationButton } from "@/components/NotificationButton";
 import { LiveElo } from "@/components/LiveElo";
 import { ProfileAppearanceEditor } from "./ProfileAppearanceEditor";
+import { friendlyError } from '@/lib/errors';
 
 type ProfileSection =
     | "profile"
@@ -110,9 +111,7 @@ function ProfileEditContent({ selectedSetting, user, profile, draftUsername, dra
             console.error(error);
 
             setError(
-                error instanceof Error
-                    ? error.message
-                    : "Failed to upload avatar."
+                friendlyError(error, "Failed to upload avatar.")
             );
 
         } finally {
@@ -275,7 +274,9 @@ function ProfileEditContent({ selectedSetting, user, profile, draftUsername, dra
     }, [selectScenarioTheme]);
 
     useEffect(() => {
-        setSavedUsername(profile?.displayName ?? "");
+        // The username, not the display name: a display name like "Ada Lovelace" breaks the
+        // username rules, so saving anything else on this page would fail (story #86).
+        setSavedUsername(profile?.username ?? "");
         
         setChosenScenarioTheme(userSettings?.scenarioTheme ?? "")
 
@@ -359,9 +360,7 @@ function ProfileEditContent({ selectedSetting, user, profile, draftUsername, dra
             await loadPublicProfile();
         } catch (error) {
             setError(
-                error instanceof Error
-                    ? error.message
-                    : "Failed to update user settings."
+                friendlyError(error, "Failed to update user settings.")
             );
         } finally {
             setIsSaving(false);
@@ -379,9 +378,7 @@ function ProfileEditContent({ selectedSetting, user, profile, draftUsername, dra
             await loadUserSettings();
         } catch (error) {
             setError(
-                error instanceof Error
-                    ? error.message
-                    : "Failed to update user publicity."
+                friendlyError(error, "Failed to update user publicity.")
             );
         } finally {
             setIsSaving(false);
@@ -413,24 +410,22 @@ function ProfileEditContent({ selectedSetting, user, profile, draftUsername, dra
         try {
             if (needAccompanyingTheme){
                 if (needThemeName) {
-                    updateScenarioThemeAdvanced(user?.uid, draftThemeName, chosenScenarioThemeUrl, draftAccompanyTheme ?? "default");
+                    await updateScenarioThemeAdvanced(user?.uid, draftThemeName, chosenScenarioThemeUrl, draftAccompanyTheme ?? "default");
                     setChosenScenarioTheme(draftThemeName);
                 }
                 else {
-                    updateScenarioThemeAccompany(user?.uid, chosenScenarioTheme, draftAccompanyTheme ?? "default");
-                    updateScenarioThemeDefault(user?.uid, chosenScenarioTheme);
+                    await updateScenarioThemeAccompany(user?.uid, chosenScenarioTheme, draftAccompanyTheme ?? "default");
+                    await updateScenarioThemeDefault(user?.uid, chosenScenarioTheme);
                 }
             }
             else {
-                updateScenarioThemeDefault(user?.uid, chosenScenarioTheme);
+                await updateScenarioThemeDefault(user?.uid, chosenScenarioTheme);
             }
             
             await loadUserSettings();
         } catch (error) {
             setError(
-                error instanceof Error
-                    ? error.message
-                    : "Failed to update user settings."
+                friendlyError(error, "Failed to update user settings.")
             );
         } finally {
             setIsSaving(false);
@@ -1801,7 +1796,7 @@ export function EditProfile() {
     useEffect(
         () => { 
             if (loading) return; 
-            setDraftUsername( profile?.displayName ?? user?.email ?? "…" );
+            setDraftUsername( profile?.username ?? "" );
             setDraftAvatar( profile?.avatarUrl ?? "../../favicon.svg" );
          }, [loading, profile, user]
     );
