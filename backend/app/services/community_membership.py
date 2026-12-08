@@ -3,6 +3,7 @@ from google.cloud.firestore_v1.base_query import FieldFilter
 
 from app.firebase import firestore
 
+
 def require_membership(db, community_id: str, uid: str, *, transaction=None):
     community_ref = db.collection("communities").document(community_id)
     community_snapshot = community_ref.get(transaction=transaction)

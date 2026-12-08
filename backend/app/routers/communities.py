@@ -3,10 +3,9 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, Field
 
-from app.schemas import ApiModel
-
 from app.dependencies import CurrentUserDep
 from app.firebase import firestore, get_firestore_client
+from app.schemas import ApiModel
 from app.services.community_membership import remove_membership, require_membership
 
 KNOCK = "community_knock_request"

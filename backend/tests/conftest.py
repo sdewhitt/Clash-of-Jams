@@ -12,7 +12,6 @@ import app.firebase
 from app.config import get_settings
 from tests.fake_firestore import FakeFirestore
 
-
 # Several routers build their Firestore client at import time (`db = get_firestore_client()`).
 # Swap the getter before any test imports them, so no test can create a real client or need
 # Google credentials. The fake_db fixture below then gives each test a fresh database.
@@ -61,7 +60,16 @@ def fake_db(monkeypatch: pytest.MonkeyPatch) -> FakeFirestore:
 
     monkeypatch.setattr(account, "get_firestore_client", lambda: db)
     monkeypatch.setattr(account, "make_profile_private", account.make_profile_private.to_wrap)
-    for name in ("_create_community", "_join_public_community", "_send_request", "_resolve_request", "_leave_community", "_ban_community_member", "_unban_community_member"):
+    for name in (
+        "_create_community",
+        "_join_public_community",
+        "_send_request",
+        "_resolve_request",
+        "_leave_community",
+        "_ban_community_member",
+        "_unban_community_member",
+        "_change_member_role",
+    ):
         monkeypatch.setattr(communities, name, getattr(communities, name).to_wrap)
     monkeypatch.setattr(main, "get_firestore_client", lambda: db)
     monkeypatch.setattr(account_deletion, "get_firestore_client", lambda: db)
