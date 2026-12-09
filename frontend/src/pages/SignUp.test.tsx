@@ -52,6 +52,20 @@ describe('SignUp', () => {
     expect(screen.getByRole('textbox', { name: /^Username/ })).toHaveValue('sh1t_head')
   })
 
+  it('warns again on every later attempt with a profane username', () => {
+    renderWithAuth(<SignUp />)
+    fillForm('sh1t_head')
+    fireEvent.click(screen.getByRole('button', { name: 'Change username' }))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }))
+    expect(screen.getByRole('alertdialog')).toHaveTextContent(/sh1t_head can't be used/)
+    fireEvent.click(screen.getByRole('button', { name: 'Change username' }))
+
+    fillForm('big_ass_guy')
+    expect(screen.getByRole('alertdialog')).toHaveTextContent(/big_ass_guy can't be used/)
+    expect(signUp).not.toHaveBeenCalled()
+  })
+
   it('submits a clean username', () => {
     renderWithAuth(<SignUp />)
     fillForm('classic_rock')

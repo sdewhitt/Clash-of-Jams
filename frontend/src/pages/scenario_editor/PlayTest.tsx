@@ -10,6 +10,7 @@ import { useEffect, useState } from 'react'
 
 import { DEFAULT_INPUT_CHOICE, type AudioInputChoice } from '@/audio/devices'
 import { ScenarioPlayer, type FinishedRun } from '@/components/ScenarioPlayer'
+import { ScenarioStage } from '@/components/ScenarioStage'
 import { ScoreReport } from '@/components/ScoreReport'
 import { audioInputChoiceFrom, saveAudioInputChoice } from '@/lib/play/settings'
 import { DEFAULT_SPEED } from '@/lib/play/speed'
@@ -66,72 +67,85 @@ export function PlayTest({ draft, uid, onClose }: PlayTestProps) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 py-6">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="play-test-title"
-        className="flex max-h-full w-full max-w-2xl flex-col items-center gap-5 overflow-y-auto
-          rounded-xl border-4 border-accent-start bg-base-start p-6"
+      {/* The author's graphics as players will see them, unsaved changes included. */}
+      <ScenarioStage
+        colors={draft.graphics.colors}
+        backgroundUrl={draft.background?.dataUrl ?? null}
+        className="flex max-h-full w-full max-w-2xl overflow-hidden rounded-xl border-4
+          border-accent-start bg-base-start"
       >
-        <div className="flex w-full items-start justify-between gap-4">
-          <div>
-            <h2 id="play-test-title" className="text-2xl font-bold text-ink">
-              Play test{draft.title.trim() ? `: ${draft.title.trim()}` : ''}
-            </h2>
-            <p className="text-sm text-muted">
-              A preview of your scenario as a player gets it. Nothing here is saved or ranked.
-            </p>
-          </div>
-          <button type="button" onClick={onClose} className={BUTTON_CLASS}>
-            Back to editor
-          </button>
-        </div>
-
-        {run ? (
-          <>
-            <ScoreReport
-              finalScore={run.result.finalScore}
-              explanation={run.explanation}
-              speedMultiplier={run.speedMultiplier}
-              tempoMap={tempoMap}
-            />
-            <div className="w-full max-w-xl">
-              <NoteHighway
-                timeline={buildTimeline({ notes, tempoMap, speedMultiplier: run.speedMultiplier })}
-                verdicts={
-                  new Map(
-                    run.result.breakdown.noteResults.map((result) => [
-                      result.expectedNoteIndex,
-                      result.verdict,
-                    ]),
-                  )
-                }
-              />
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="play-test-title"
+          className="flex max-h-full w-full flex-col items-center gap-5 overflow-y-auto p-6"
+        >
+          <div className="flex w-full items-start justify-between gap-4">
+            <div>
+              <h2 id="play-test-title" className="text-2xl font-bold text-ink">
+                Play test{draft.title.trim() ? `: ${draft.title.trim()}` : ''}
+              </h2>
+              <p className="text-sm text-muted">
+                A preview of your scenario as a player gets it. Nothing here is saved or ranked.
+              </p>
             </div>
-            <button type="button" onClick={() => setRun(null)} className={BUTTON_CLASS}>
-              Play again
+            <button type="button" onClick={onClose} className={BUTTON_CLASS}>
+              Back to editor
             </button>
-          </>
-        ) : (
-          <ScenarioPlayer
-            expected={notes}
-            tempoMap={tempoMap}
-            rules={DEFAULT_SCORING_RULES}
-            defaultInstrument={draft.instrument}
-            latencyMs={latencyMs}
-            initialSpeed={speed}
-            audioInput={audioInput}
-            onAudioInputChange={(choice) => {
-              setAudioInput(choice)
-              if (uid) saveAudioInputChoice(uid, choice).catch(console.error)
-            }}
-            onFinish={(finished) => {
-              setSpeed(finished.speedMultiplier)
-              setRun(finished)
-            }}
-          />
-        )}
-      </div>
+          </div>
+
+          {run ? (
+            <>
+              <ScoreReport
+                finalScore={run.result.finalScore}
+                explanation={run.explanation}
+                speedMultiplier={run.speedMultiplier}
+                tempoMap={tempoMap}
+              />
+              <div className="w-full max-w-xl">
+                <NoteHighway
+                  timeline={buildTimeline({
+                    notes,
+                    tempoMap,
+                    speedMultiplier: run.speedMultiplier,
+                  })}
+                  verdicts={
+                    new Map(
+                      run.result.breakdown.noteResults.map((result) => [
+                        result.expectedNoteIndex,
+                        result.verdict,
+                      ]),
+                    )
+                  }
+                />
+              </div>
+              <button type="button" onClick={() => setRun(null)} className={BUTTON_CLASS}>
+                Play again
+              </button>
+            </>
+          ) : (
+            <ScenarioPlayer
+              expected={notes}
+              tempoMap={tempoMap}
+              rules={DEFAULT_SCORING_RULES}
+              defaultInstrument={draft.instrument}
+              latencyMs={latencyMs}
+              initialSpeed={speed}
+              audioInput={audioInput}
+              onAudioInputChange={(choice) => {
+                setAudioInput(choice)
+                if (uid) saveAudioInputChoice(uid, choice).catch(console.error)
+              }}
+              onFinish={(finished) => {
+                setSpeed(finished.speedMultiplier)
+                setRun(finished)
+              }}
+              displayMode={draft.graphics.displayMode}
+              keySignature={draft.chart.keySignature}
+            />
+          )}
+        </div>
+      </ScenarioStage>
     </div>
   )
 }
