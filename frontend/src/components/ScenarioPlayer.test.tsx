@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -247,5 +247,32 @@ describe('audio interface disconnects', () => {
     expect(screen.getByRole('button', { name: 'Start' })).toBeInTheDocument()
     expect(onFinish).not.toHaveBeenCalled()
     expect(lastAudioContext().close).toHaveBeenCalled()
+  })
+})
+
+describe('auto-play (dev-only demo input for story #88)', () => {
+  it('presses every note exactly on time and scores a perfect run', async () => {
+    const onFinish = renderPlayer([60, 62, 64])
+    await userEvent.selectOptions(screen.getByLabelText('Input'), 'autoplay')
+    expect(screen.getByText(/exactly on the beat/)).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Start' }))
+    expect(await screen.findByRole('button', { name: 'Stop and see results' })).toBeInTheDocument()
+
+    // Jump the clock past the end; the next frame plays every due note, then finishes.
+    lastAudioContext().currentTime = 60
+    await waitFor(() => expect(onFinish).toHaveBeenCalled())
+
+    const run: FinishedRun = onFinish.mock.calls[0][0]
+    expect(run.inputKind).toBe('autoplay')
+    // 100 bpm: one note every 600 ms from beat 0.
+    expect(run.performed.map((note) => [note.midiPitch, note.startMs])).toEqual([
+      [60, 0],
+      [62, 600],
+      [64, 1200],
+    ])
+    expect(run.result.breakdown.noteResults.map((r) => r.timingDeltaMs)).toEqual([0, 0, 0])
+    expect(run.result.breakdown.pitchAccuracy).toBe(100)
+    expect(run.result.breakdown.rhythmAccuracy).toBe(100)
   })
 })
