@@ -21,6 +21,7 @@ import { toPerformedNotes } from '@/audio/performance'
 import type { RunTake } from '@/audio/run-audio'
 import { describeInputError, useLiveAudioInput } from '@/audio/useLiveAudioInput'
 import { AudioInputPicker } from '@/components/AudioInputPicker'
+import { InstrumentDetector } from '@/components/InstrumentDetector'
 import { LevelMeter } from '@/components/LevelMeter'
 import { ScenarioPlayback } from '@/components/ScenarioPlayback'
 import { SpeedControl } from '@/components/SpeedControl'
@@ -167,6 +168,8 @@ export function ScenarioPlayer({
   const [speed, setSpeed] = useState(() => clampSpeed(initialSpeed))
   const [inputChoice, setInputChoice] = useState<AudioInputChoice>(audioInput)
   const [checkingLevel, setCheckingLevel] = useState(false)
+  /** Listening to detect the instrument (story #89); a run can't start meanwhile. */
+  const [detecting, setDetecting] = useState(false)
   const [midiAccess, setMidiAccess] = useState<MIDIAccess | null>(null)
   const [midiDevices, setMidiDevices] = useState<MIDIInput[]>([])
   const [midiDeviceId, setMidiDeviceId] = useState(initialSetup?.midiDeviceId ?? '')
@@ -359,8 +362,7 @@ export function ScenarioPlayer({
         microphone,
         deviceId,
         midi,
-        autoplay:
-          inputKind === 'autoplay' ? { notes: timeline.notes, next: 0, played: [] } : null,
+        autoplay: inputKind === 'autoplay' ? { notes: timeline.notes, next: 0, played: [] } : null,
         blocks,
         silenceClicks,
         stopWatchingDevices,
@@ -610,6 +612,14 @@ export function ScenarioPlayer({
             labelClass={labelClass}
             controlClass={controlClass}
           />
+          <InstrumentDetector
+            inputChoice={inputChoice}
+            onDetected={setInstrument}
+            onListeningChange={(listening) => {
+              if (listening) setCheckingLevel(false)
+              setDetecting(listening)
+            }}
+          />
           {checkingLevel ? (
             <>
               <LevelMeter getLevel={levelCheck.getLevel} />
@@ -625,7 +635,8 @@ export function ScenarioPlayer({
             <button
               type="button"
               onClick={() => setCheckingLevel((on) => !on)}
-              className="font-semibold text-ink underline"
+              disabled={detecting}
+              className="font-semibold text-ink underline disabled:opacity-50"
             >
               {checkingLevel ? 'Stop level check' : 'Check input level'}
             </button>
@@ -696,7 +707,7 @@ export function ScenarioPlayer({
         <button
           type="button"
           onClick={start}
-          disabled={starting || (inputKind === 'midi' && !midiDeviceId)}
+          disabled={starting || detecting || (inputKind === 'midi' && !midiDeviceId)}
           className={primaryButton}
         >
           {starting ? 'Starting…' : 'Start'}
