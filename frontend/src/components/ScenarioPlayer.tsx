@@ -24,14 +24,17 @@ import { AudioInputPicker } from '@/components/AudioInputPicker'
 import { InstrumentDetector } from '@/components/InstrumentDetector'
 import { LevelMeter } from '@/components/LevelMeter'
 import { ScenarioPlayback } from '@/components/ScenarioPlayback'
+import { SheetMusic } from '@/components/SheetMusic'
 import { SpeedControl } from '@/components/SpeedControl'
-import { pitchName } from '@/lib/chart/notes'
+import { msToBeat, pitchName } from '@/lib/chart/notes'
 import { scheduleClicks } from '@/lib/play/metronome'
 import { clampSpeed, DEFAULT_SPEED, describeTempo, playedBpm } from '@/lib/play/speed'
 import { buildTimeline, type TimedNote } from '@/lib/play/timeline'
 import {
   INSTRUMENTS,
+  type DisplayMode,
   type ExpectedNote,
+  type NoteChart,
   type Instrument,
   type ScoringRules,
   type TempoMapEntry,
@@ -100,7 +103,14 @@ type ScenarioPlayerProps = {
   initialSetup?: PlayerSetup | null
   /** Told when the count-in starts and when the run ends, so the page can hide its chrome. */
   onPlayingChange?: (playing: boolean) => void
+  /** How the chart is drawn while playing: the note highway, or sheet music with a playhead. */
+  displayMode?: DisplayMode
+  /** Fifths, for engraving the sheet music view. */
+  keySignature?: number
 }
+
+/** The part played, as the one-part chart the sheet music view engraves. */
+const PLAY_PART_ID = 'play'
 
 /** Everything that exists only while a scenario is being played. */
 interface Session {
@@ -157,6 +167,8 @@ export function ScenarioPlayer({
   initialSpeed = DEFAULT_SPEED,
   audioInput = DEFAULT_INPUT_CHOICE,
   onAudioInputChange,
+  displayMode = 'roll',
+  keySignature = 0,
 }: ScenarioPlayerProps) {
   const [mode, setMode] = useState<Mode>('setup')
   const [instrument, setInstrument] = useState<Instrument>(
@@ -203,6 +215,21 @@ export function ScenarioPlayer({
     return current ? (current.context.currentTime - current.startTime) * 1000 : null
   }, [])
   const getLivePitch = useCallback(() => livePitch.current, [])
+  const sheetChart = useMemo<NoteChart>(
+    () => ({
+      keySignature,
+      tempoMap,
+      parts: [
+        { partId: PLAY_PART_ID, name: 'Play', instrument: defaultInstrument, notes: expected },
+      ],
+    }),
+    [keySignature, tempoMap, defaultInstrument, expected],
+  )
+  // Positions are at the played speed; the chart's beats are not.
+  const getPlayheadBeat = useCallback(() => {
+    const ms = getPositionMs()
+    return ms === null ? null : msToBeat(sheetChart, ms * speed)
+  }, [getPositionMs, sheetChart, speed])
   const getSessionLevel = useCallback(() => {
     const microphone = session.current?.microphone
     return microphone && microphone.isLive() ? microphone.readLevel() : null
@@ -508,12 +535,25 @@ export function ScenarioPlayer({
     const progress = Math.min(100, Math.max(0, (elapsedMs / endMs) * 100))
     return (
       <div className="flex w-full max-w-xl flex-col items-center gap-6 text-ink">
-        {timeline && (
-          <NoteHighway
-            timeline={timeline}
-            getPositionMs={getPositionMs}
-            getLivePitch={getLivePitch}
-          />
+        {timeline && displayMode === 'sheet' ? (
+          <div data-testid="sheet-display" className="max-h-[45vh] w-full overflow-y-auto">
+            <SheetMusic
+              display
+              chart={sheetChart}
+              partId={PLAY_PART_ID}
+              instrument={instrument}
+              onChange={() => {}}
+              getPlayheadBeat={getPlayheadBeat}
+            />
+          </div>
+        ) : (
+          timeline && (
+            <NoteHighway
+              timeline={timeline}
+              getPositionMs={getPositionMs}
+              getLivePitch={getLivePitch}
+            />
+          )
         )}
         {countIn && timeline ? (
           <p className="text-6xl font-bold tabular-nums">

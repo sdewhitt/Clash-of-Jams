@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { addNote } from '@/lib/chart/edits'
 import { DEFAULT_SCORING_RULES } from '@/lib/schema/collections'
-import { draftFromDocuments, emptyDraft } from '@/pages/scenario_editor/draft'
+import { draftFromDocuments, emptyDraft, withBackground } from '@/pages/scenario_editor/draft'
 import type { ScenarioDraft } from '@/pages/scenario_editor/draft'
 import type { Scenario, ScenarioVersion } from '@/lib/schema/types'
 
@@ -667,5 +667,83 @@ describe('safe saving', () => {
       scoringRules,
       mediaAssetIds: ['track'],
     })
+  })
+})
+
+describe('graphics', () => {
+  const background = {
+    id: 'bg-hash-1',
+    dataUrl: 'data:image/webp;base64,UklGRg==',
+    contentType: 'image/webp',
+    width: 1920,
+    height: 1080,
+  }
+
+  function themedDraft(): ScenarioDraft {
+    const draft = withBackground(draftWithNotes(), background)
+    return {
+      ...draft,
+      graphics: {
+        ...draft.graphics,
+        colors: { background: '#0b1026', accent: '#5ec8ff', text: '#eef3ff' },
+        displayMode: 'sheet',
+      },
+    }
+  }
+
+  it('saves graphics on the version and the image as its own document', async () => {
+    const result = await saveScenarioDraft({ uid: 'user-1', draft: themedDraft() })
+
+    expect(storedVersion(result.scenarioId, result.versionId).graphics).toEqual({
+      backgroundId: 'bg-hash-1',
+      colors: { background: '#0b1026', accent: '#5ec8ff', text: '#eef3ff' },
+      displayMode: 'sheet',
+    })
+    expect(fake.docs.get(`scenarios/${result.scenarioId}/backgrounds/bg-hash-1`)).toMatchObject({
+      id: 'bg-hash-1',
+      scenarioId: result.scenarioId,
+      ownerUid: 'user-1',
+      dataUrl: background.dataUrl,
+    })
+  })
+
+  it('carries graphics into a new version, sharing the existing image', async () => {
+    const first = await saveScenarioDraft({ uid: 'user-1', draft: themedDraft() })
+    const imagePath = `scenarios/${first.scenarioId}/backgrounds/bg-hash-1`
+    const written = fake.docs.get(imagePath)
+
+    const edited = { ...themedDraft(), title: 'Renamed' }
+    const second = await saveScenarioDraft({
+      uid: 'user-1',
+      draft: edited,
+      scenarioId: first.scenarioId,
+      baseVersionId: first.versionId,
+    })
+
+    expect(second.versionNumber).toBe(2)
+    expect(storedVersion(first.scenarioId, second.versionId).graphics?.displayMode).toBe('sheet')
+    expect(storedVersion(first.scenarioId, second.versionId).graphics?.backgroundId).toBe(
+      'bg-hash-1',
+    )
+    // The same immutable document, not a rewrite.
+    expect(fake.docs.get(imagePath)).toBe(written)
+  })
+
+  it('reads the background back with the version', async () => {
+    const result = await saveScenarioDraft({ uid: 'user-1', draft: themedDraft() })
+
+    const loaded = await loadScenario(result.scenarioId)
+
+    expect(loaded.background).toEqual(background)
+    const reopened = draftFromDocuments(loaded.scenario, loaded.version, loaded.background)
+    expect(reopened.graphics).toEqual(themedDraft().graphics)
+  })
+
+  it('takes the background images with a deleted scenario', async () => {
+    const result = await saveScenarioDraft({ uid: 'user-1', draft: themedDraft() })
+
+    await deleteScenario({ uid: 'user-1', scenarioId: result.scenarioId })
+
+    expect([...fake.docs.keys()].filter((path) => path.includes(result.scenarioId))).toEqual([])
   })
 })

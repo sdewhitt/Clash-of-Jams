@@ -10,15 +10,19 @@ import type { MusicXmlImport } from '@/lib/import/musicxml'
 import { emptyChart, newScenario } from '@/lib/schema/collections'
 import {
   DEFAULT_INSTRUMENT,
+  draftContentEqual,
   draftFromDocuments,
   draftsEqual,
   emptyDraft,
+  normalizeDraft,
   noteCount,
   openingTempo,
+  withBackground,
   withImportedScore,
   withInstrument,
   withOpeningTempo,
 } from '@/pages/scenario_editor/draft'
+import type { ScenarioDraft } from '@/pages/scenario_editor/draft'
 import type { Scenario, ScenarioVersion } from '@/lib/schema/types'
 
 describe('emptyDraft', () => {
@@ -143,7 +147,35 @@ describe('draftFromDocuments', () => {
       visibility: 'public',
       authorDifficulty: 7,
       chart: version.chart,
+      // A version saved before graphics existed plays with the defaults.
+      graphics: { backgroundId: null, colors: null, displayMode: 'roll' },
+      background: null,
     })
+  })
+
+  it('carries the version graphics and the matching background image', () => {
+    const graphics = {
+      backgroundId: 'bg1',
+      colors: { background: '#000000', accent: '#ff0000', text: '#ffffff' },
+      displayMode: 'sheet' as const,
+    }
+    const version = { chart: emptyChart('guitar'), graphics } as ScenarioVersion
+    const background = {
+      id: 'bg1',
+      dataUrl: 'data:image/png;base64,AA',
+      contentType: 'image/png',
+      width: 1,
+      height: 1,
+    }
+
+    const draft = draftFromDocuments(scenario, version, background)
+
+    expect(draft.graphics).toEqual(graphics)
+    expect(draft.background).toEqual(background)
+    // An image that is not the one the version names is not shown.
+    expect(draftFromDocuments(scenario, version, { ...background, id: 'other' }).background).toBe(
+      null,
+    )
   })
 
   it('falls back to an empty chart when no version was ever written', () => {
@@ -218,5 +250,41 @@ describe('draftsEqual', () => {
     expect(draftsEqual(base, { ...base, chart: withOpeningTempo(base.chart, { bpm: 90 }) })).toBe(
       false,
     )
+  })
+})
+
+describe('graphics in drafts', () => {
+  const background = {
+    id: 'bg1',
+    dataUrl: 'data:image/png;base64,AA',
+    contentType: 'image/png',
+    width: 1,
+    height: 1,
+  }
+
+  it('keeps graphics.backgroundId in step with the image', () => {
+    const withImage = withBackground(emptyDraft(), background)
+    expect(withImage.graphics.backgroundId).toBe('bg1')
+    expect(withBackground(withImage, null).graphics.backgroundId).toBe(null)
+  })
+
+  it('counts a graphics change as a content change', () => {
+    const draft = emptyDraft()
+    const themed = { ...draft, graphics: { ...draft.graphics, displayMode: 'sheet' as const } }
+    expect(draftsEqual(draft, themed)).toBe(false)
+    expect(draftContentEqual(draft, themed)).toBe(false)
+  })
+
+  it('compares images by id, not by their data', () => {
+    const a = withBackground(emptyDraft(), background)
+    const b = { ...a, background: null }
+    expect(draftsEqual(a, b)).toBe(true)
+  })
+
+  it('fills in graphics for a draft kept before they existed', () => {
+    const { graphics: _graphics, background: _background, ...old } = emptyDraft()
+    const normalized = normalizeDraft(old as ScenarioDraft)
+    expect(normalized.graphics).toEqual({ backgroundId: null, colors: null, displayMode: 'roll' })
+    expect(normalized.background).toBe(null)
   })
 })

@@ -25,13 +25,14 @@ from app.firebase import get_firestore_client
 from app.routers import (
     account,
     admin,
+    communities,
     health,
     history,
+    imports,
     leaderboards,
     matchmaking,
     multiplayer,
     playlists,
-    communities,
     ratings,
     reports,
     runs,
@@ -176,6 +177,7 @@ def create_app() -> FastAPI:
     app.include_router(multiplayer.router, prefix=settings.api_prefix)
     app.include_router(history.router, prefix=settings.api_prefix)
     app.include_router(playlists.router, prefix=settings.api_prefix)
+    app.include_router(imports.router, prefix=settings.api_prefix)
     app.include_router(communities.router, prefix=settings.api_prefix)
     app.include_router(reports.router, prefix=settings.api_prefix)
     app.include_router(admin.router, prefix=settings.api_prefix)

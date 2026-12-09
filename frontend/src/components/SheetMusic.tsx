@@ -149,6 +149,14 @@ interface SheetMusicProps {
   onChange: (chart: NoteChart) => void
   /** Draws the chart without accepting edits, e.g. while a MIDI take is coming in. */
   readOnly?: boolean
+  /**
+   * Notation only, for reading while playing: no toolbar, no editing. Implies readOnly.
+   */
+  display?: boolean
+  /** The beat being played, read every frame to draw a playhead; null hides it. */
+  getPlayheadBeat?: () => number | null
+  /** Note indices to highlight, e.g. ones an image import was unsure of. */
+  flagged?: ReadonlySet<number>
 }
 
 export function SheetMusic({
@@ -156,8 +164,12 @@ export function SheetMusic({
   partId,
   instrument,
   onChange: commit,
-  readOnly = false,
+  readOnly: readOnlyProp = false,
+  display = false,
+  getPlayheadBeat,
+  flagged,
 }: SheetMusicProps) {
+  const readOnly = readOnlyProp || display
   const onChange = (next: NoteChart) => {
     if (!readOnly) commit(next)
   }
@@ -174,6 +186,8 @@ export function SheetMusic({
   const [width, setWidth] = useState(DEFAULT_WIDTH)
   const wrapRef = useRef<HTMLDivElement>(null)
   const svgRef = useRef<SVGSVGElement>(null)
+  const playheadRef = useRef<SVGLineElement>(null)
+  const layoutRef = useRef<ScoreLayout | null>(null)
 
   useEffect(() => {
     const element = wrapRef.current
@@ -210,6 +224,43 @@ export function SheetMusic({
   const score = buildScore(shown, partId)
   const layout = layoutScore(score, clef, width)
   const stems = layoutStems(layout)
+  useEffect(() => {
+    layoutRef.current = layout
+  })
+
+  // The playhead moves every frame, so it is drawn straight onto the line element rather
+  // than through state, which would re-engrave the whole score sixty times a second.
+  useEffect(() => {
+    if (!getPlayheadBeat) return
+    let frame = 0
+    let lastSystem = -1
+    const draw = () => {
+      const line = playheadRef.current
+      const current = layoutRef.current
+      const beat = getPlayheadBeat()
+      if (line && current && current.systems.length > 0) {
+        if (beat === null || beat < 0) {
+          line.setAttribute('visibility', 'hidden')
+        } else {
+          const tick = beat * TICKS_PER_BEAT
+          const system = systemForTick(current, tick)
+          const x = String(tickToX(system, tick))
+          line.setAttribute('visibility', 'visible')
+          line.setAttribute('x1', x)
+          line.setAttribute('x2', x)
+          line.setAttribute('y1', String(system.staffTop - 10))
+          line.setAttribute('y2', String(system.staffTop + STAFF_HEIGHT + 10))
+          if (system.index !== lastSystem) {
+            lastSystem = system.index
+            line.scrollIntoView?.({ block: 'center', behavior: 'smooth' })
+          }
+        }
+      }
+      frame = requestAnimationFrame(draw)
+    }
+    frame = requestAnimationFrame(draw)
+    return () => cancelAnimationFrame(frame)
+  }, [getPlayheadBeat])
 
   const inputTicks = durationTicks(inputType, dotted)
   const cursorTick = cursor ?? toTicks(chartEndBeat(chart))
@@ -425,115 +476,119 @@ export function SheetMusic({
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-3">
-        <div role="group" aria-label="Note length" className="flex gap-1">
-          {DURATIONS.map((choice) => (
-            <button
-              key={choice.type}
-              type="button"
-              aria-label={choice.label}
-              aria-pressed={inputType === choice.type}
-              title={`${choice.label} (${choice.key})`}
-              disabled={readOnly}
-              onClick={() => chooseDuration(choice.type, dotted)}
-              className={`${BUTTON_CLASS} w-10 text-xl leading-7 ${inputType === choice.type ? PRESSED_CLASS : ''}`}
-              style={{ fontFamily: MUSIC_FONT }}
-            >
-              {choice.glyph}
-            </button>
-          ))}
-          <button
-            type="button"
-            aria-label="Dotted"
-            aria-pressed={dotted}
-            title="Dotted (.)"
-            disabled={readOnly}
-            onClick={() => chooseDuration(inputType, !dotted)}
-            className={`${BUTTON_CLASS} w-10 text-xl leading-7 ${dotted ? PRESSED_CLASS : ''}`}
-          >
-            .
-          </button>
-        </div>
+      {!display && (
+        <>
+          <div className="flex flex-wrap items-center gap-3">
+            <div role="group" aria-label="Note length" className="flex gap-1">
+              {DURATIONS.map((choice) => (
+                <button
+                  key={choice.type}
+                  type="button"
+                  aria-label={choice.label}
+                  aria-pressed={inputType === choice.type}
+                  title={`${choice.label} (${choice.key})`}
+                  disabled={readOnly}
+                  onClick={() => chooseDuration(choice.type, dotted)}
+                  className={`${BUTTON_CLASS} w-10 text-xl leading-7 ${inputType === choice.type ? PRESSED_CLASS : ''}`}
+                  style={{ fontFamily: MUSIC_FONT }}
+                >
+                  {choice.glyph}
+                </button>
+              ))}
+              <button
+                type="button"
+                aria-label="Dotted"
+                aria-pressed={dotted}
+                title="Dotted (.)"
+                disabled={readOnly}
+                onClick={() => chooseDuration(inputType, !dotted)}
+                className={`${BUTTON_CLASS} w-10 text-xl leading-7 ${dotted ? PRESSED_CLASS : ''}`}
+              >
+                .
+              </button>
+            </div>
 
-        <div role="group" aria-label="Accidental" className="flex gap-1">
-          {ACCIDENTALS.map((choice) => (
-            <button
-              key={choice.label}
-              type="button"
-              aria-label={choice.label}
-              aria-pressed={armed === choice.alter}
-              title={
-                selectedNote
-                  ? `Make the selected note ${choice.label.toLowerCase()}`
-                  : `${choice.label} on the next note`
-              }
-              disabled={readOnly}
-              onClick={() => chooseAccidental(choice.alter)}
-              className={`${BUTTON_CLASS} w-10 text-xl leading-7 ${armed === choice.alter ? PRESSED_CLASS : ''}`}
-              style={{ fontFamily: MUSIC_FONT }}
-            >
-              {choice.glyph}
-            </button>
-          ))}
-        </div>
+            <div role="group" aria-label="Accidental" className="flex gap-1">
+              {ACCIDENTALS.map((choice) => (
+                <button
+                  key={choice.label}
+                  type="button"
+                  aria-label={choice.label}
+                  aria-pressed={armed === choice.alter}
+                  title={
+                    selectedNote
+                      ? `Make the selected note ${choice.label.toLowerCase()}`
+                      : `${choice.label} on the next note`
+                  }
+                  disabled={readOnly}
+                  onClick={() => chooseAccidental(choice.alter)}
+                  className={`${BUTTON_CLASS} w-10 text-xl leading-7 ${armed === choice.alter ? PRESSED_CLASS : ''}`}
+                  style={{ fontFamily: MUSIC_FONT }}
+                >
+                  {choice.glyph}
+                </button>
+              ))}
+            </div>
 
-        <label
-          className="flex items-center gap-2 text-sm font-bold text-muted"
-          htmlFor="sheet-clef"
-        >
-          Clef
-          <select
-            id="sheet-clef"
-            value={clefChoice}
-            onChange={(event) => setClefChoice(event.target.value as 'auto' | ClefKind)}
-            className="rounded-lg border-2 border-base-middle bg-base-end px-2 py-1 text-ink
+            <label
+              className="flex items-center gap-2 text-sm font-bold text-muted"
+              htmlFor="sheet-clef"
+            >
+              Clef
+              <select
+                id="sheet-clef"
+                value={clefChoice}
+                onChange={(event) => setClefChoice(event.target.value as 'auto' | ClefKind)}
+                className="rounded-lg border-2 border-base-middle bg-base-end px-2 py-1 text-ink
               focus:border-accent-start focus:outline-none"
-          >
-            {CLEF_CHOICES.map((choice) => (
-              <option key={choice.value} value={choice.value}>
-                {choice.value === 'auto' ? `Auto (${CLEFS[clef].label})` : choice.label}
-              </option>
-            ))}
-          </select>
-        </label>
+              >
+                {CLEF_CHOICES.map((choice) => (
+                  <option key={choice.value} value={choice.value}>
+                    {choice.value === 'auto' ? `Auto (${CLEFS[clef].label})` : choice.label}
+                  </option>
+                ))}
+              </select>
+            </label>
 
-        <button
-          type="button"
-          disabled={selected === null || readOnly}
-          onClick={() => selected !== null && deleteNote(selected)}
-          className={`${BUTTON_CLASS} py-2`}
-        >
-          Delete note
-        </button>
+            <button
+              type="button"
+              disabled={selected === null || readOnly}
+              onClick={() => selected !== null && deleteNote(selected)}
+              className={`${BUTTON_CLASS} py-2`}
+            >
+              Delete note
+            </button>
 
-        <label
-          className="flex items-center gap-2 text-sm font-bold text-muted"
-          htmlFor="sheet-velocity"
-        >
-          Velocity
-          <input
-            id="sheet-velocity"
-            aria-label="Velocity"
-            type="range"
-            min={MIN_VELOCITY}
-            max={MAX_VELOCITY}
-            disabled={!selectedNote || readOnly}
-            value={selectedNote?.velocity ?? MIN_VELOCITY}
-            onChange={(event) =>
-              selected !== null &&
-              onChange(setVelocity(chart, partId, selected, Number(event.target.value)))
-            }
-            className="w-28 accent-accent-start disabled:opacity-40"
-          />
-          <span className="w-8 text-ink">{selectedNote?.velocity ?? '--'}</span>
-        </label>
-      </div>
+            <label
+              className="flex items-center gap-2 text-sm font-bold text-muted"
+              htmlFor="sheet-velocity"
+            >
+              Velocity
+              <input
+                id="sheet-velocity"
+                aria-label="Velocity"
+                type="range"
+                min={MIN_VELOCITY}
+                max={MAX_VELOCITY}
+                disabled={!selectedNote || readOnly}
+                value={selectedNote?.velocity ?? MIN_VELOCITY}
+                onChange={(event) =>
+                  selected !== null &&
+                  onChange(setVelocity(chart, partId, selected, Number(event.target.value)))
+                }
+                className="w-28 accent-accent-start disabled:opacity-40"
+              />
+              <span className="w-8 text-ink">{selectedNote?.velocity ?? '--'}</span>
+            </label>
+          </div>
 
-      <p className="text-sm text-faint">
-        Click the staff to write a note, drag a note to change its pitch, right-click to delete.
-        Keys: A to G write at the cursor (Shift adds to the chord), 1 to 7 pick a length, period
-        dots it, 0 skips a rest, arrows change pitch (Ctrl for octaves) or the selection.
-      </p>
+          <p className="text-sm text-faint">
+            Click the staff to write a note, drag a note to change its pitch, right-click to delete.
+            Keys: A to G write at the cursor (Shift adds to the chord), 1 to 7 pick a length, period
+            dots it, 0 skips a rest, arrows change pitch (Ctrl for octaves) or the selection.
+          </p>
+        </>
+      )}
 
       <div
         ref={wrapRef}
@@ -579,6 +634,7 @@ export function SheetMusic({
                     clef={layout.clef}
                     stem={stems.get(placed.event)!}
                     selected={selected}
+                    flagged={flagged}
                     onNotePointerDown={handleNotePointerDown}
                     onNoteDelete={(index) => !readOnly && deleteNote(index)}
                   />
@@ -601,6 +657,18 @@ export function SheetMusic({
               y2={cursorSystem.staffTop + STAFF_HEIGHT + 8}
               stroke="var(--color-accent-start)"
               strokeWidth={2}
+              pointerEvents="none"
+            />
+          )}
+
+          {getPlayheadBeat && (
+            <line
+              ref={playheadRef}
+              aria-hidden
+              data-testid="sheet-playhead"
+              visibility="hidden"
+              stroke="var(--color-accent-start)"
+              strokeWidth={3}
               pointerEvents="none"
             />
           )}
@@ -748,6 +816,7 @@ function Chord({
   clef,
   stem,
   selected,
+  flagged,
   onNotePointerDown,
   onNoteDelete,
 }: {
@@ -756,6 +825,7 @@ function Chord({
   clef: ClefKind
   stem: Stem
   selected: number | null
+  flagged?: ReadonlySet<number>
   onNotePointerDown: (event: ReactPointerEvent<SVGGElement>, index: number) => void
   onNoteDelete: (index: number) => void
 }) {
@@ -819,8 +889,11 @@ function Chord({
         const headX = x + offsets[i]
         const headY = y(positions[i])
         const isSelected = note.noteIndex === selected
+        const isFlagged = flagged?.has(note.noteIndex) ?? false
         const color = isSelected ? 'var(--color-accent-start)' : 'currentColor'
-        const label = `${spelledName(note.spelled)} at beat ${round(event.startTick / TICKS_PER_BEAT)}`
+        const label =
+          `${spelledName(note.spelled)} at beat ${round(event.startTick / TICKS_PER_BEAT)}` +
+          (isFlagged ? ', flagged for checking' : '')
         const continuation = note.tieEnd
         return (
           <g
@@ -845,6 +918,19 @@ function Chord({
               height={HEAD_RY * 2 + 4}
               fill="transparent"
             />
+            {isFlagged && (
+              <ellipse
+                data-testid="flagged-note"
+                cx={headX}
+                cy={headY}
+                rx={HEAD_RX + 5}
+                ry={HEAD_RY + 5}
+                fill="none"
+                stroke="var(--color-contrast-middle)"
+                strokeWidth={2}
+                strokeDasharray="3 2"
+              />
+            )}
             <Notehead type={event.type} x={headX} y={headY} color={color} />
             {note.accidental && (
               <text

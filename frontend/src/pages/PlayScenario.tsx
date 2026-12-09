@@ -7,6 +7,8 @@ import { RunAudioExport } from "@/components/RunAudioExport"
 import { ShareScore } from "@/components/ShareScore"
 import { ScenarioLeaderboard } from "@/components/ScenarioLeaderboard"
 import { ScenarioPlayer, type FinishedRun, type PlayerSetup } from "@/components/ScenarioPlayer"
+import { ScenarioLookPanel } from "@/components/ScenarioLookPanel"
+import { ScenarioStage } from "@/components/ScenarioStage"
 import { ScoreReport } from "@/components/ScoreReport"
 import { StarPicker } from "@/components/StarRating"
 import type { AudioInputChoice } from "@/audio/devices"
@@ -17,8 +19,18 @@ import { DEFAULT_SPEED } from "@/lib/play/speed"
 import { buildTimeline, resolveScoringRules } from "@/lib/play/timeline"
 import { getUserSettings } from "@/lib/profile/userSettings"
 import { submitRun, type SubmittedRun } from "@/lib/runs/store"
+import { graphicsFrom } from "@/lib/scenarios/graphics"
 import { loadScenario } from "@/lib/scenarios/store"
-import type { ExpectedNote, Instrument, ScenarioReview, ScoringRules, TempoMapEntry } from "@/lib/schema/types"
+import { useScenarioLook } from "@/lib/scenarios/useScenarioLook"
+import { DEFAULT_GRAPHICS } from "@/lib/schema/collections"
+import type {
+    ExpectedNote,
+    Instrument,
+    ScenarioGraphics,
+    ScenarioReview,
+    ScoringRules,
+    TempoMapEntry,
+} from "@/lib/schema/types"
 import { NoteHighway } from "@/pages/play/NoteHighway"
 import { NotificationButton } from "@/components/NotificationButton"
 import { LiveElo } from "@/components/LiveElo"
@@ -43,6 +55,11 @@ type PlayableScenario = {
     instrument: Instrument
     latencyMs: number
     audioInput: AudioInputChoice
+    keySignature: number
+    /** The creator's look for this version. */
+    graphics: ScenarioGraphics
+    /** The background image's data URL, when the version has one that could be read. */
+    backgroundUrl: string | null
 }
 
 const buttonClass = `
@@ -113,7 +130,7 @@ export function PlayScenario() {
             try {
                 // Settings are optional: play with defaults if they can't be read. They are
                 // read alongside the scenario rather than after it, saving a round trip.
-                const [{ scenario, version }, settings] = await Promise.all([
+                const [{ scenario, version, background }, settings] = await Promise.all([
                     loadScenario(id, versionId),
                     getUserSettings(uid).catch(() => null),
                 ])
@@ -140,6 +157,9 @@ export function PlayScenario() {
                     instrument: scenario.instrument,
                     latencyMs: settings?.inputLatencyOffsetMs ?? 0,
                     audioInput: audioInputChoiceFrom(settings),
+                    keySignature: version.chart.keySignature ?? 0,
+                    graphics: graphicsFrom(version.graphics),
+                    backgroundUrl: background?.dataUrl ?? null,
                 })
             } catch (err) {
                 setLoadError(friendlyError(err, "Could not load this scenario."))
@@ -214,6 +234,12 @@ export function PlayScenario() {
         setPhase("playing")
     }
 
+    const look = useScenarioLook(
+        user?.uid ?? null,
+        scenarioId ?? null,
+        playable?.graphics ?? DEFAULT_GRAPHICS,
+    )
+
     // A replay waits for the last run to be saved (or to fail), so no attempt goes missing.
     const saving = run !== null && !saved && !saveError
 
@@ -278,8 +304,22 @@ export function PlayScenario() {
             </header>}
 
             {phase === "playing" ? (
-                <div className="flex flex-1 flex-col items-center justify-center gap-6 px-6">
+                <ScenarioStage
+                    colors={look.resolved.colors}
+                    backgroundUrl={look.resolved.backgroundId ? (playable?.backgroundUrl ?? null) : null}
+                    className="flex flex-1 flex-col items-center justify-center gap-6 overflow-y-auto px-6 py-6"
+                >
                     <p className="text-3xl font-bold text-ink">{playable?.title ?? "Play scenario"}</p>
+                    {playable && !performing && (
+                        <ScenarioLookPanel
+                            creator={playable.graphics}
+                            choices={look.choices}
+                            resolved={look.resolved}
+                            onChange={look.change}
+                            onReset={look.reset}
+                            error={look.error}
+                        />
+                    )}
                     {playable && (
                         <ScenarioPlayer
                             key={attempt}
@@ -294,6 +334,8 @@ export function PlayScenario() {
                             initialSetup={setup}
                             onFinish={finishRun}
                             onPlayingChange={setPerforming}
+                            displayMode={look.resolved.displayMode}
+                            keySignature={playable.keySignature}
                         />
                     )}
                     {!playable && !loadError && <p className="text-muted">Loading scenario…</p>}
@@ -309,7 +351,7 @@ export function PlayScenario() {
                             </button>
                         </>
                     )}
-                </div>
+                </ScenarioStage>
             ) : (
                 <div className="flex flex-1 min-h-0 flex-col items-center gap-4 overflow-y-auto px-6 py-6">
                     <h2 className="text-3xl font-bold text-ink">Results</h2>

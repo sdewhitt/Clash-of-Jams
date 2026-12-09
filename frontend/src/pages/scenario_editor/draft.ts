@@ -8,15 +8,24 @@
  * a save-then-reopen round trip land on the same state.
  */
 import type { MusicXmlImport } from '@/lib/import/musicxml'
-import { emptyChart } from '@/lib/schema/collections'
+import { graphicsFrom } from '@/lib/scenarios/graphics'
+import { DEFAULT_GRAPHICS, emptyChart } from '@/lib/schema/collections'
 import type {
   Instrument,
   NoteChart,
   Scenario,
+  ScenarioBackground,
+  ScenarioGraphics,
   ScenarioVersion,
   TempoMapEntry,
   Visibility,
 } from '@/lib/schema/types'
+
+/** A background image as the editor holds it: what a save would write, or what was loaded. */
+export type DraftBackground = Pick<
+  ScenarioBackground,
+  'id' | 'dataUrl' | 'contentType' | 'width' | 'height'
+>
 
 export interface ScenarioDraft {
   title: string
@@ -26,6 +35,13 @@ export interface ScenarioDraft {
   /** The author's own grading, 1-10 (user story #32). */
   authorDifficulty: number
   chart: NoteChart
+  /** Colors, display mode and which background; versioned with the chart. */
+  graphics: ScenarioGraphics
+  /**
+   * The image graphics.backgroundId names, kept so the editor can show it and a save can write
+   * it. Left out of comparisons: the id already says which image it is.
+   */
+  background: DraftBackground | null
 }
 
 /** Matches newUserSettings()'s preferredInstrument until settings are wired up. */
@@ -57,6 +73,8 @@ export function emptyDraft(instrument: Instrument = DEFAULT_INSTRUMENT): Scenari
     visibility: 'private',
     authorDifficulty: 1,
     chart: emptyChart(instrument),
+    graphics: { ...DEFAULT_GRAPHICS },
+    background: null,
   }
 }
 
@@ -64,8 +82,10 @@ export function emptyDraft(instrument: Instrument = DEFAULT_INSTRUMENT): Scenari
 export function draftFromDocuments(
   scenario: Scenario,
   version: ScenarioVersion | null,
+  background: DraftBackground | null = null,
 ): ScenarioDraft {
   const settings = version?.metadata ?? scenario
+  const graphics = graphicsFrom(version?.graphics)
   return {
     title: settings.title,
     description: settings.description,
@@ -74,6 +94,26 @@ export function draftFromDocuments(
     visibility: scenario.visibility,
     authorDifficulty: settings.authorDifficulty,
     chart: version?.chart ?? emptyChart(settings.instrument),
+    graphics,
+    background: background && background.id === graphics.backgroundId ? background : null,
+  }
+}
+
+/** Sets or clears the background image, keeping graphics.backgroundId in step with it. */
+export function withBackground(draft: ScenarioDraft, background: DraftBackground | null) {
+  return {
+    ...draft,
+    background,
+    graphics: { ...draft.graphics, backgroundId: background?.id ?? null },
+  }
+}
+
+/** Fills in what a draft stored before graphics existed is missing. */
+export function normalizeDraft(draft: ScenarioDraft): ScenarioDraft {
+  return {
+    ...draft,
+    graphics: graphicsFrom(draft.graphics),
+    background: draft.background ?? null,
   }
 }
 
@@ -135,10 +175,11 @@ export function draftContentEqual(a: ScenarioDraft, b: ScenarioDraft) {
   return draftsEqual({ ...a, visibility: b.visibility }, b)
 }
 
-function canonicalDraft(draft: ScenarioDraft) {
+function canonicalDraft({ background: _background, ...draft }: ScenarioDraft) {
   return JSON.stringify(
     sortedKeys({
       ...draft,
+      graphics: graphicsFrom(draft.graphics),
       title: draft.title.trim(),
       chart: {
         ...draft.chart,

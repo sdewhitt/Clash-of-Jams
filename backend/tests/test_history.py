@@ -359,3 +359,121 @@ def test_scenario_list_ignores_filters_and_lists_most_recent_first(client, fake_
 def test_unknown_instrument_is_rejected(client, fake_db, me) -> None:
     assert client.get(TRENDS, params={"instrument": "kazoo"}).status_code == 422
 
+
+
+# --- Public activity on a profile (GET /history/public/{uid}) ---
+
+PUBLIC = f"{HISTORY}/public"
+
+
+def make_public(db: FakeFirestore, uid: str, *, public_history: bool = True) -> None:
+    db.put(f"publicProfile/{uid}", {"uid": uid, "publicHistory": public_history})
+
+
+def add_match(db: FakeFirestore, match_id: str, players: list[str], *, ended: int = 10,
+              scenario_id: str = "scn", instrument: str | None = "piano", state: str = "complete",
+              results: dict | None = None) -> None:
+    db.put(f"matches/{match_id}", {
+        "participantUids": players, "state": state, "scenarioId": scenario_id,
+        "endedAt": day(ended), "isRated": True,
+        "matchmaking": {"instrument": instrument, "scenarioTitle": "Duel"} if instrument else {},
+    })
+    for uid, (outcome, score) in (results or {}).items():
+        db.put(f"matches/{match_id}/participants/{uid}", {"outcome": outcome, "finalScore": score})
+
+
+@pytest.mark.parametrize("public_history", [None, False])
+def test_public_activity_needs_the_player_to_share_it(client, fake_db, public_history) -> None:
+    if public_history is not None:
+        make_public(fake_db, "ada", public_history=public_history)
+
+    response = client.get(f"{PUBLIC}/ada")
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Public activity is unavailable"
+
+
+def test_public_activity_lists_accepted_solo_runs_and_finished_matches(client, fake_db) -> None:
+    make_public(fake_db, "ada")
+    add_scenario(fake_db)
+    solo = add_run(fake_db, "ada", played=5, score=70_000)
+    add_match(fake_db, "m1", ["ada", "bob"], ended=8, results={"ada": ("win", 91_000)})
+
+    entries = client.get(f"{PUBLIC}/ada").json()["entries"]
+
+    assert entries == [
+        {"id": "match:m1", "kind": "multiplayer", "scenarioTitle": "Warmup", "instrument": "piano",
+         "playedAt": "2026-09-08T16:00:00+00:00", "score": 91_000, "outcome": "win"},
+        {"id": f"run:{solo}", "kind": "solo", "scenarioTitle": "Warmup", "instrument": "piano",
+         "playedAt": "2026-09-05T16:00:00+00:00", "score": 70_000},
+    ]
+
+
+def test_public_activity_hides_what_others_should_not_see(client, fake_db) -> None:
+    make_public(fake_db, "ada")
+    add_scenario(fake_db)
+    add_scenario(fake_db, "secret", visibility="private")
+    add_run(fake_db, "ada", validation="rejected")
+    add_run(fake_db, "ada", match_id="m1")  # shown as the match, not as a solo run
+    add_run(fake_db, "ada", scenario_id="secret")
+    add_match(fake_db, "private", ["ada", "bob"], scenario_id="secret",
+              results={"ada": ("win", 1)})
+    add_match(fake_db, "no-instrument", ["ada", "bob"], instrument=None,
+              results={"ada": ("win", 1)})
+    add_match(fake_db, "no-participant", ["ada", "bob"])
+    add_match(fake_db, "unscored", ["ada", "bob"], results={"ada": ("win", None)})
+    add_match(fake_db, "unfinished", ["ada", "bob"], state="playing",
+              results={"ada": ("win", 1)})
+
+    assert client.get(f"{PUBLIC}/ada").json() == {"entries": []}
+
+
+def test_public_activity_keeps_the_ten_most_recent(client, fake_db) -> None:
+    make_public(fake_db, "ada")
+    add_scenario(fake_db)
+    for i in range(12):
+        add_match(fake_db, f"m{i:02d}", ["ada", "bob"], ended=i + 1,
+                  results={"ada": ("loss", i)})
+
+    entries = client.get(f"{PUBLIC}/ada").json()["entries"]
+
+    assert [e["id"] for e in entries] == [f"match:m{i:02d}" for i in range(11, 1, -1)]
+
+
+# --- Recent matches (GET /history/matches) ---
+
+MATCHES = f"{HISTORY}/matches"
+
+
+def test_recent_matches_show_both_scores_newest_first(client, fake_db, me) -> None:
+    add_match(fake_db, "old", [me, "bob"], ended=3,
+              results={me: ("loss", 50), "bob": ("win", 60)})
+    add_match(fake_db, "new", [me, "bob"], ended=9, instrument="guitar",
+              results={me: ("win", 90), "bob": ("loss", 80)})
+    add_match(fake_db, "theirs", ["bob", "cat"], results={"bob": ("win", 1), "cat": ("loss", 0)})
+
+    body = client.get(MATCHES).json()
+
+    assert body == [
+        {"matchId": "new", "scenarioTitle": "Duel", "endedAt": "2026-09-09T16:00:00+00:00",
+         "isRated": True, "outcome": "win", "score": 90, "opponentScore": 80},
+        {"matchId": "old", "scenarioTitle": "Duel", "endedAt": "2026-09-03T16:00:00+00:00",
+         "isRated": True, "outcome": "loss", "score": 50, "opponentScore": 60},
+    ]
+
+
+def test_recent_matches_filter_by_instrument_and_limit(client, fake_db, me) -> None:
+    for i, instrument in enumerate(["piano", "guitar", "piano", "piano"]):
+        add_match(fake_db, f"m{i}", [me, "bob"], ended=i + 1, instrument=instrument,
+                  results={me: ("win", i), "bob": ("loss", 0)})
+
+    body = client.get(MATCHES, params={"instrument": "piano", "limit": 2}).json()
+
+    assert [m["matchId"] for m in body] == ["m3", "m2"]
+
+
+def test_recent_matches_skip_ones_missing_a_player(client, fake_db, me) -> None:
+    add_match(fake_db, "solo-left", [me], results={me: ("win", 1)})
+    add_match(fake_db, "no-opponent-result", [me, "bob"], results={me: ("win", 1)})
+
+    assert client.get(MATCHES).json() == []

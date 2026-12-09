@@ -25,16 +25,24 @@ import {
 
 import { chartDurationMs } from '@/lib/chart/notes'
 import { db } from '@/lib/firebase'
+import { graphicsFrom } from '@/lib/scenarios/graphics'
 import {
   COLLECTIONS,
   VERSION_NAME_MAX_LENGTH,
   newScenario,
+  newScenarioBackground,
   newScenarioVersion,
+  scenarioBackgroundsPath,
   scenarioVersionsPath,
 } from '@/lib/schema/collections'
-import type { Scenario, ScenarioVersion, ScenarioVersionMetadata } from '@/lib/schema/types'
+import type {
+  Scenario,
+  ScenarioBackground,
+  ScenarioVersion,
+  ScenarioVersionMetadata,
+} from '@/lib/schema/types'
 import { draftContentEqual, draftFromDocuments } from '@/pages/scenario_editor/draft'
-import type { ScenarioDraft } from '@/pages/scenario_editor/draft'
+import type { DraftBackground, ScenarioDraft } from '@/pages/scenario_editor/draft'
 
 export interface SaveResult {
   scenarioId: string
@@ -69,6 +77,13 @@ export async function saveScenarioDraft(args: {
   const scenarioRef = doc(collection(db, COLLECTIONS.scenarios))
   const versionRef = doc(collection(db, scenarioVersionsPath(scenarioRef.id)))
   const batch = writeBatch(db)
+  const background = pendingBackground(draft)
+  if (background) {
+    batch.set(
+      doc(db, scenarioBackgroundsPath(scenarioRef.id), background.id),
+      newScenarioBackground({ ...background, scenarioId: scenarioRef.id, ownerUid: uid }),
+    )
+  }
   batch.set(
     versionRef,
     newScenarioVersion({
@@ -79,6 +94,7 @@ export async function saveScenarioDraft(args: {
       chart: draft.chart,
       durationMs: chartDurationMs(draft.chart),
       metadata: versionMetadata(draft, [], []),
+      graphics: graphicsFrom(draft.graphics),
     }),
   )
   batch.set(scenarioRef, {
@@ -125,6 +141,13 @@ function saveNewVersion(
       : null
     const current = currentSnapshot?.exists() ? (currentSnapshot.data() as ScenarioVersion) : null
 
+    // Backgrounds are immutable and keyed by their content, so one already there is reused.
+    const background = pendingBackground(draft)
+    const backgroundRef = background
+      ? doc(db, scenarioBackgroundsPath(scenarioId), background.id)
+      : null
+    const backgroundExists = backgroundRef ? (await transaction.get(backgroundRef)).exists() : true
+
     if (current && draftContentEqual(draft, draftFromDocuments(existing, current))) {
       const moved = draft.visibility !== existing.visibility
       if (moved) {
@@ -146,6 +169,12 @@ function saveNewVersion(
     }
 
     const versionNumber = existing.currentVersionNumber + 1
+    if (background && backgroundRef && !backgroundExists) {
+      transaction.set(
+        backgroundRef,
+        newScenarioBackground({ ...background, scenarioId, ownerUid: uid }),
+      )
+    }
     transaction.set(
       versionRef,
       newScenarioVersion({
@@ -159,6 +188,7 @@ function saveNewVersion(
         scoringRules: current?.scoringRules,
         mediaAssetIds: current?.mediaAssetIds,
         metadata: versionMetadata(draft, existing.genres, existing.tags),
+        graphics: graphicsFrom(draft.graphics),
       }),
     )
     transaction.update(scenarioRef, {
@@ -180,6 +210,12 @@ function saveNewVersion(
   })
 }
 
+/** The image a save has to make sure exists, if the draft has one. */
+function pendingBackground(draft: ScenarioDraft): DraftBackground | null {
+  const background = draft.background
+  return background && background.id === draft.graphics.backgroundId ? background : null
+}
+
 function versionMetadata(
   draft: ScenarioDraft,
   genres: Scenario['genres'],
@@ -198,6 +234,8 @@ function versionMetadata(
 export interface LoadedScenario {
   scenario: Scenario
   version: ScenarioVersion | null
+  /** The version's background image; null or absent when it has none or it could not be read. */
+  background?: DraftBackground | null
 }
 
 /** Reads a scenario and one of its versions: `versionId`, or the one it currently points at. */
@@ -217,13 +255,32 @@ export async function loadScenario(
   const scenario = snapshot.data() as Scenario
 
   const wanted = versionId || scenario.currentVersionId
-  if (!wanted) return { scenario, version: null }
+  if (!wanted) return { scenario, version: null, background: null }
 
   const versionSnapshot =
     knownVersion ?? (await getDoc(doc(db, scenarioVersionsPath(scenarioId), wanted)))
+  const version = versionSnapshot.exists() ? (versionSnapshot.data() as ScenarioVersion) : null
+  const backgroundId = version?.graphics?.backgroundId
   return {
     scenario,
-    version: versionSnapshot.exists() ? (versionSnapshot.data() as ScenarioVersion) : null,
+    version,
+    background: backgroundId ? await loadBackground(scenarioId, backgroundId) : null,
+  }
+}
+
+/** One background image. A missing or unreadable one is null: the scenario still plays. */
+export async function loadBackground(
+  scenarioId: string,
+  backgroundId: string,
+): Promise<DraftBackground | null> {
+  try {
+    const snapshot = await getDoc(doc(db, scenarioBackgroundsPath(scenarioId), backgroundId))
+    if (!snapshot.exists()) return null
+    const { id, dataUrl, contentType, width, height } = snapshot.data() as ScenarioBackground
+    return { id, dataUrl, contentType, width, height }
+  } catch (error: unknown) {
+    console.error(error)
+    return null
   }
 }
 
@@ -320,7 +377,7 @@ export async function revertToVersion(args: {
 }
 
 /**
- * Removes a scenario the caller owns, together with every version of it.
+ * Removes a scenario the caller owns, together with every version and background image of it.
  * Firestore does not cascade, so the versions are deleted explicitly; one
  * batch keeps a failure from leaving versions behind without their parent.
  * Runs already played against it are history and stay where they are.
@@ -340,9 +397,13 @@ export async function deleteScenario(args: {
     throw new Error('You can only delete your own scenarios.')
   }
 
-  const versions = await getDocs(collection(db, scenarioVersionsPath(scenarioId)))
+  const [versions, backgrounds] = await Promise.all([
+    getDocs(collection(db, scenarioVersionsPath(scenarioId))),
+    getDocs(collection(db, scenarioBackgroundsPath(scenarioId))),
+  ])
   const batch = writeBatch(db)
   for (const version of versions.docs) batch.delete(version.ref)
+  for (const background of backgrounds.docs) batch.delete(background.ref)
   batch.delete(scenarioRef)
   await batch.commit()
 }

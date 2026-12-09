@@ -10,8 +10,8 @@ from copy import deepcopy
 from typing import Any
 from uuid import uuid4
 
-from google.cloud.firestore_v1.transforms import ArrayRemove, ArrayUnion, Increment
 from google.cloud.firestore_v1.base_query import FieldFilter, Or
+from google.cloud.firestore_v1.transforms import ArrayRemove, ArrayUnion, Increment
 
 _OPS = {
     "==": lambda a, b: a == b,
@@ -21,8 +21,22 @@ _OPS = {
     ">": lambda a, b: a > b,
     ">=": lambda a, b: a >= b,
     "in": lambda a, b: a in b,
+    "not-in": lambda a, b: a not in b,
     "array_contains": lambda a, b: isinstance(a, list) and b in a,
+    "array_contains_any": lambda a, b: isinstance(a, list) and any(item in a for item in b),
 }
+
+_MISSING = object()
+
+
+def _field(data: dict, path: str) -> Any:
+    """A field by dotted path ("matchmaking.instrument"), or _MISSING."""
+    value: Any = data
+    for part in path.split("."):
+        if not isinstance(value, dict) or part not in value:
+            return _MISSING
+        value = value[part]
+    return value
 
 
 class FakeFirestore:
@@ -175,6 +189,7 @@ class FakeTransaction:
 def _matches(data: dict, condition) -> bool:
     if isinstance(condition, Or):
         return any(_matches(data, f) for f in condition.filters)
-    if condition.field_path not in data:  # Firestore never matches a missing field
+    value = _field(data, condition.field_path)
+    if value is _MISSING:  # Firestore never matches a missing field
         return False
-    return _OPS[condition.op_string](data[condition.field_path], condition.value)
+    return _OPS[condition.op_string](value, condition.value)

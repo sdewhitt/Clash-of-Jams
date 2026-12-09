@@ -2,7 +2,7 @@ name: Backend tests
 
 # Runs the full backend suite (including the *_emulator.py tests) against a local
 # Firestore emulator, then fails if line coverage drops below MIN_LINE_COVERAGE.
-# Raise MIN_LINE_COVERAGE as tests are added; the sprint target is 85.
+# Raise MIN_LINE_COVERAGE as tests are added; never lower it. See docs/testing.md.
 
 on:
   pull_request:
@@ -26,7 +26,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      MIN_LINE_COVERAGE: "75"
+      MIN_LINE_COVERAGE: "85"
     defaults:
       run:
         working-directory: backend

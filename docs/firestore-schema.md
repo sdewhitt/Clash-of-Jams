@@ -70,8 +70,10 @@ they do, the leaderboard and browse queries fail with a "needs an index" error.
 | `users/{uid}/skillRatings/{instrument}/history/{matchId}` | `RatingEvent`         | Owner-readable, server-created immutable Elo update and replay inputs.        |
 | `usernames/{usernameLower}`                               | `UsernameReservation` | Reservation doc; the key is what makes usernames unique.                      |
 | `userSettings/{uid}`                                      | `UserSettings`        | Theme, accessibility, instrument, input latency, audio interface and input. |
+| `userSettings/{uid}/scenarioOverrides/{scenarioId}`       | `ScenarioOverride`    | One player's own look for a scenario. Owner-only; null fields defer to the creator. |
 | `scenarios/{scenarioId}`                                  | `Scenario`            | Ownership, metadata and aggregates.                                           |
 | `scenarios/{scenarioId}/versions/{versionId}`             | `ScenarioVersion`     | Immutable musical content, plus an editable `name`. Removed when its scenario is deleted, or when the author reverts to an earlier version. |
+| `scenarios/{scenarioId}/backgrounds/{backgroundId}`       | `ScenarioBackground`  | A background image as an inline data URL (at most 700,000 characters). Id is a hash of the image; immutable; author-only writes. |
 | `scenarios/{scenarioId}/difficultyEstimates/{versionId}` | Server aggregate | Version-scoped band scores, difficulty, coverage/confidence, part/speed and computation metadata; no raw players. |
 | `mediaAssets/{assetId}`                                   | `MediaAsset`          | Pointer into Cloud Storage plus its owner.                                    |
 | `runs/{runId}`                                            | `Run`                 | One completed attempt, with its embedded `ScoreBreakdown`.                    |
@@ -93,7 +95,7 @@ they do, the leaderboard and browse queries fail with a "needs an index" error.
 | `matchInvitations/{invitationId}`         | `MatchInvitation`     |                                           |
 | `recordingShares/{shareId}`               | `RecordingShare`      |                                           |
 | `scoreShares/{shareId}`                   | `ScoreShare`          | A run's result, sent to friends.          |
-| `importJobs/{jobId}`                      | `ImportJob`           | MIDI, MusicXML and sheet-image ingestion. |
+| `importJobs/{jobId}`                      | `ImportJob`           | MIDI, MusicXML and sheet-image ingestion. Sheet-image jobs are server-written; the result chart is embedded. |
 
 `_schema/meta` holds the schema version and the collection list the script last
 wrote. It is bookkeeping, not application data.
@@ -146,6 +148,21 @@ audio is downloaded on the player's device and never stored.
 microphone loop; `midiLatencyOffsetMs` is a MIDI controller's, which is a fraction
 of it and is calibrated from the scenario editor. Documents written before the
 field existed lack it, and readers treat a missing value as 0.
+
+**Graphics are versioned; overrides are not.** A scenario's look (`ScenarioGraphics`:
+background image id, custom colors, default display mode) is saved on each
+`ScenarioVersion`, so publishing a new version keeps the theme unless the author changes
+it, and reverting brings the old look back. The image itself lives once in
+`scenarios/{id}/backgrounds/{hash}` rather than on the version: the free tier has no Cloud
+Storage, so it is a compressed data URL, and keying it by a hash of its content lets every
+version that keeps the picture share one immutable document. A player's own choices go in
+`userSettings/{uid}/scenarioOverrides/{scenarioId}` and never touch the scenario; an
+accessibility app theme sets scenario colors aside unless the player opts back in.
+
+**Imports never publish.** A sheet-image `ImportJob` is created and advanced by the API
+(`/api/v1/imports`), which reads the upload without storing it and writes the parsed chart
+into the job's `result`. The editor opens that as an unsaved draft; only the author's own
+save writes a scenario. A retry is a new job with the next `attempt` and a `retryOf` link.
 
 ## How the invariants are enforced
 

@@ -5,8 +5,8 @@ from starlette.concurrency import run_in_threadpool
 
 from app.dependencies import CurrentUserDep, RecentClaimsDep, VerifiedClaimsDep
 from app.firebase import get_firestore_client
-from app.services.community_membership import make_profile_private
 from app.services import account_deletion
+from app.services.community_membership import make_profile_private
 
 router = APIRouter(prefix="/account", tags=["account"])
 
