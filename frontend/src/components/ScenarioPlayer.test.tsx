@@ -1,7 +1,8 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { detectInstrument } from '@/audio/detect-instrument'
 import { openAudioInput, type AudioInputOptions } from '@/audio/input'
 import { midiToHz } from '@/lib/play/playback'
 import { DEFAULT_SCORING_RULES } from '@/lib/schema/collections'
@@ -19,6 +20,11 @@ vi.mock('@/audio/input', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/audio/input')>()),
   openAudioInput: vi.fn(),
   listAudioInputs: vi.fn(async () => []),
+}))
+
+vi.mock('@/audio/detect-instrument', () => ({
+  detectInstrument: vi.fn(),
+  loadClassifier: vi.fn(async () => {}),
 }))
 
 const tempoMap: TempoMapEntry[] = [{ atBeat: 0, bpm: 100, timeSigNum: 4, timeSigDen: 4 }]
@@ -84,7 +90,11 @@ describe('ScenarioPlayer', () => {
 
   it('falls back to the first controller when the previous one is unplugged', async () => {
     stubTwoKeyboards()
-    renderPlayer([60], vi.fn(), { instrument: 'piano', inputKind: 'midi', midiDeviceId: 'unplugged' })
+    renderPlayer([60], vi.fn(), {
+      instrument: 'piano',
+      inputKind: 'midi',
+      midiDeviceId: 'unplugged',
+    })
 
     await screen.findByRole('option', { name: 'Keyboard One' })
     expect(screen.getByLabelText('MIDI controller')).toHaveValue('kb1')
@@ -123,9 +133,7 @@ describe('speed', () => {
   it('starts at 1x and shows the written tempo', () => {
     renderPlayer([60, 62])
     expect(screen.getByLabelText('Speed')).toHaveValue('1')
-    expect(screen.getByRole('status', { name: 'Current speed' })).toHaveTextContent(
-      '1x · 100 bpm',
-    )
+    expect(screen.getByRole('status', { name: 'Current speed' })).toHaveTextContent('1x · 100 bpm')
   })
 
   it('shows the chosen speed and the tempo it plays at', async () => {
@@ -152,7 +160,9 @@ describe('speed', () => {
     expect(screen.queryByRole('group', { name: 'Speed presets' })).not.toBeInTheDocument()
     expect(screen.getByLabelText('Locked speed')).toHaveTextContent('1.5x · 150 bpm')
     // The count-in is one bar at the played tempo: 400 ms per beat at 150 bpm.
-    const clicks = lastAudioContext().clicks().map((click) => click.start)
+    const clicks = lastAudioContext()
+      .clicks()
+      .map((click) => click.start)
     expect(clicks).toHaveLength(4)
     expect(clicks[1] - clicks[0]).toBeCloseTo(0.4, 6)
 
@@ -247,5 +257,127 @@ describe('audio interface disconnects', () => {
     expect(screen.getByRole('button', { name: 'Start' })).toBeInTheDocument()
     expect(onFinish).not.toHaveBeenCalled()
     expect(lastAudioContext().close).toHaveBeenCalled()
+  })
+})
+
+describe('auto-play (dev-only demo input for story #88)', () => {
+  it('presses every note exactly on time and scores a perfect run', async () => {
+    const onFinish = renderPlayer([60, 62, 64])
+    await userEvent.selectOptions(screen.getByLabelText('Input'), 'autoplay')
+    expect(screen.getByText(/exactly on the beat/)).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Start' }))
+    expect(await screen.findByRole('button', { name: 'Stop and see results' })).toBeInTheDocument()
+
+    // Jump the clock past the end; the next frame plays every due note, then finishes.
+    lastAudioContext().currentTime = 60
+    await waitFor(() => expect(onFinish).toHaveBeenCalled())
+
+    const run: FinishedRun = onFinish.mock.calls[0][0]
+    expect(run.inputKind).toBe('autoplay')
+    // 100 bpm: one note every 600 ms from beat 0.
+    expect(run.performed.map((note) => [note.midiPitch, note.startMs])).toEqual([
+      [60, 0],
+      [62, 600],
+      [64, 1200],
+    ])
+    expect(run.result.breakdown.noteResults.map((r) => r.timingDeltaMs)).toEqual([0, 0, 0])
+    expect(run.result.breakdown.pitchAccuracy).toBe(100)
+    expect(run.result.breakdown.rhythmAccuracy).toBe(100)
+  })
+})
+
+describe('instrument detection (story #89)', () => {
+  function fakeMicrophone() {
+    let options: AudioInputOptions = {}
+    const stop = vi.fn(async () => {})
+    vi.mocked(openAudioInput).mockImplementation(async (opened = {}) => {
+      options = opened
+      // A slow fake rate keeps the 4 s clip small.
+      Object.assign(opened.context!, { sampleRate: 1000 })
+      return {
+        context: opened.context!,
+        settings: {},
+        channel: null,
+        takeNotes: () => [],
+        readLevel: () => ({ rmsDb: -30, peakDb: -20, clipped: false }),
+        isLive: () => true,
+        stop,
+      }
+    })
+    const play = (value: number, blocks: number) =>
+      act(() => {
+        for (let i = 0; i < blocks; i++) {
+          options.onSamples?.({ samples: new Float32Array(128).fill(value), time: 0 })
+        }
+      })
+    return { play, stop }
+  }
+
+  afterEach(() => {
+    vi.mocked(detectInstrument).mockReset()
+    vi.mocked(openAudioInput).mockReset()
+  })
+
+  it('listens, picks the detected instrument, and explains why', async () => {
+    const { play, stop } = fakeMicrophone()
+    vi.mocked(detectInstrument).mockResolvedValue({
+      outcome: 'detected',
+      instrument: 'guitar',
+      confidence: 0.87,
+      probabilities: { piano: 0.1, guitar: 0.87, woodwind: 0.01, vocals: 0.01, other: 0.01 },
+      reason: 'Sounds like guitar (87% sure): notes that fade after each attack.',
+    })
+    renderPlayer([60])
+    expect(screen.getByLabelText('Instrument')).toHaveValue('piano')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Detect my instrument' }))
+    expect(await screen.findByRole('button', { name: /Listening/ })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Start' })).toBeDisabled()
+
+    play(0, 5) // silence before the player starts doesn't count
+    play(0.5, 32) // 4 s at the fake 1 kHz rate
+
+    expect(await screen.findByText(/^Sounds like guitar/)).toBeInTheDocument()
+    expect(screen.getByLabelText('Instrument')).toHaveValue('guitar')
+    expect(detectInstrument).toHaveBeenCalledTimes(1)
+    const [clip, rate] = vi.mocked(detectInstrument).mock.calls[0]
+    expect(rate).toBe(1000)
+    expect(clip).toHaveLength(4000)
+    expect(clip[0]).toBe(0.5)
+    expect(stop).toHaveBeenCalled()
+    // Its own audio context, made on the click, is closed again.
+    expect(vi.mocked(openAudioInput).mock.calls[0][0]?.context).toBe(lastAudioContext())
+    await waitFor(() => expect(lastAudioContext().close).toHaveBeenCalled())
+    expect(screen.getByRole('button', { name: 'Start' })).toBeEnabled()
+  })
+
+  it('keeps the chosen instrument when not sure', async () => {
+    const { play } = fakeMicrophone()
+    vi.mocked(detectInstrument).mockResolvedValue({
+      outcome: 'unsure',
+      instrument: null,
+      confidence: 0.45,
+      probabilities: { piano: 0.45, guitar: 0.4, woodwind: 0.05, vocals: 0.05, other: 0.05 },
+      reason: 'Not sure: closest were piano (45%) and guitar (40%). Pick your instrument below.',
+    })
+    renderPlayer([60], vi.fn(), { instrument: 'vocals', inputKind: 'microphone', midiDeviceId: '' })
+
+    await userEvent.click(screen.getByRole('button', { name: 'Detect my instrument' }))
+    await screen.findByRole('button', { name: /Listening/ })
+    play(0.5, 32)
+
+    expect(await screen.findByText(/^Not sure: closest/)).toBeInTheDocument()
+    expect(screen.getByLabelText('Instrument')).toHaveValue('vocals')
+  })
+
+  it('never checks MIDI input', async () => {
+    stubMidiKeyboard()
+    renderPlayer([60])
+    await userEvent.selectOptions(screen.getByLabelText('Input'), 'midi')
+
+    expect(screen.queryByRole('button', { name: 'Detect my instrument' })).not.toBeInTheDocument()
+    expect(detectInstrument).not.toHaveBeenCalled()
+    expect(openAudioInput).not.toHaveBeenCalled()
   })
 })

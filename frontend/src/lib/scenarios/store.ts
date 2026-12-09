@@ -243,14 +243,22 @@ export async function loadScenario(
   scenarioId: string,
   versionId?: string | null,
 ): Promise<LoadedScenario> {
-  const snapshot = await getDoc(doc(db, COLLECTIONS.scenarios, scenarioId))
+  // With a known version id both documents are read at once: one round trip, not two.
+  const [snapshot, knownVersion] = await Promise.all([
+    getDoc(doc(db, COLLECTIONS.scenarios, scenarioId)),
+    // A failure here is retried below, so a missing scenario still reports itself as such.
+    versionId
+      ? getDoc(doc(db, scenarioVersionsPath(scenarioId), versionId)).catch(() => null)
+      : null,
+  ])
   if (!snapshot.exists()) throw new Error('That scenario no longer exists.')
   const scenario = snapshot.data() as Scenario
 
   const wanted = versionId || scenario.currentVersionId
   if (!wanted) return { scenario, version: null, background: null }
 
-  const versionSnapshot = await getDoc(doc(db, scenarioVersionsPath(scenarioId), wanted))
+  const versionSnapshot =
+    knownVersion ?? (await getDoc(doc(db, scenarioVersionsPath(scenarioId), wanted)))
   const version = versionSnapshot.exists() ? (versionSnapshot.data() as ScenarioVersion) : null
   const backgroundId = version?.graphics?.backgroundId
   return {

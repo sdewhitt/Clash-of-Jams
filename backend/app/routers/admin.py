@@ -18,6 +18,7 @@ from app.schemas import (
     ReportedUser,
     UserModeration,
 )
+from app.services.moderation import set_sign_in_disabled
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 db = get_firestore_client()
@@ -48,17 +49,6 @@ USER_ACTIONS = {
     UserModeration.BAN: ("isBanned", True, ModerationKind.BAN, "That player is already banned."),
     UserModeration.UNBAN: ("isBanned", False, ModerationKind.UNBAN, "That player isn't banned."),
 }
-
-def set_sign_in_disabled(uid: str, disabled: bool) -> None:
-    """block or restore player's firebase sign in"""
-    from firebase_admin import auth
-
-    try:
-        auth.update_user(uid, disabled=disabled)
-    except auth.UserNotFoundError:
-        return
-    if disabled:
-        auth.revoke_refresh_tokens(uid) # end session
 
 
 @router.get("/reports", response_model=list[ReportedUser])
