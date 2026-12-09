@@ -41,6 +41,10 @@ export function Playlists() {
 
 export function PlaylistPanel({ communityId, canCreate = true }: { communityId?: string; canCreate?: boolean }) {
   const navigate = useNavigate()
+  function openPlaylist(id: string) {
+    navigate(`/playlists/${encodeURIComponent(id)}`, { state: { fromCommunity: communityId } })
+  }
+
   const [playlists, setPlaylists] = useState<Playlist[] | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [name, setName] = useState('')
@@ -73,7 +77,7 @@ export function PlaylistPanel({ communityId, canCreate = true }: { communityId?:
     setCreateError(null)
     try {
       const playlist = communityId ? await createCommunityPlaylist(communityId, trimmed) : await createPlaylist(trimmed)
-      navigate(`/playlists/${playlist.id}`)
+      openPlaylist(playlist.id)
     } catch (err) {
       console.error(err)
       setCreateError(err instanceof ApiError ? err.message : "Couldn't create the playlist.")
@@ -120,7 +124,7 @@ export function PlaylistPanel({ communityId, canCreate = true }: { communityId?:
               <li key={playlist.id}>
                 <button
                   type="button"
-                  onClick={() => navigate(`/playlists/${playlist.id}`)}
+                  onClick={() => openPlaylist(playlist.id)}
                   className="flex w-full cursor-pointer items-center gap-4 rounded-xl border-3 border-accent-start bg-linear-to-r from-accent-base-start via-accent-base-middle to-accent-base-end px-5 py-3 text-left hover:brightness-105"
                 >
                   <span className="min-w-0 flex-1 truncate text-xl font-bold">{playlist.name}</span>

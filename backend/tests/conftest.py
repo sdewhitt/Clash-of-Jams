@@ -74,7 +74,7 @@ def fake_db(monkeypatch: pytest.MonkeyPatch) -> FakeFirestore:
         ratings, "upsert_review_transaction", ratings.upsert_review_transaction.to_wrap
     )
     for name in ("_create_playlist", "_update_playlist", "_delete_playlist",
-                 "_add_scenario", "_remove_scenario", "_reorder_playlist"):
+                 "_add_scenario", "_remove_scenario", "_restore_scenario", "_reorder_playlist"):
         monkeypatch.setattr(playlists, name, getattr(playlists, name).to_wrap)
     # The public catalog cache would otherwise carry one test's scenarios into the next.
     monkeypatch.setattr(scenarios, "_public_catalog", None)

@@ -1,4 +1,4 @@
-import { useNavigate, useParams } from "react-router";
+import { useLocation, useNavigate, useParams } from "react-router";
 import { useAuth } from "@/lib/auth/useAuth";
 import { apiFetch } from "@/lib/api";
 import { BackButton } from "@/components/BackButton";
@@ -7,7 +7,7 @@ import { NotificationButton } from "@/components/NotificationButton";
 import { LiveElo } from "@/components/LiveElo";
 import { useEffect, useState } from "react";
 import { INSTRUMENTS, type Community, type CommunityMembership, type CommunityRole, type Instrument, } from "@/lib/schema/types";
-import { banCommunityMember, updateCommunity, updateCommunityMemberRole } from "@/lib/communities/communityManagement";
+import { unbanCommunityMember, banCommunityMember, transferCommunityOwnership, updateCommunity, updateCommunityMemberRole } from "@/lib/communities/communityManagement";
 import { deleteCommunityAnnouncement, subscribeCommunityAnnouncements, type CommunityNotification } from "@/lib/communities/communityNotifications";
 import { getCommunityInformation } from "@/lib/communities/communitySearch";
 import { processImage } from "@/lib/profile/userProfile";
@@ -24,7 +24,7 @@ import { getFriendName } from "@/lib/friendship/friendRequests";
 import { acceptCommunityRequest, declineCommunityRequest } from "@/lib/communities/communityRequests";
 import { friendlyError } from "@/lib/errors";
 import { PlaylistPanel } from "./Playlists";
-import { Ban } from "lucide-react";
+import { Ban, Swords } from "lucide-react";
 
 type CommunitySections =
     | "playlists"
@@ -52,16 +52,16 @@ type CommunityContentProps = {
     refreshData: () => void;
 };
 
-type PendingKnockRow = Pick<CommunityRequest, "outsiderUid"> & {
+type ReviewRow = Pick<CommunityRequest, "outsiderUid"> & {
     id: string;
     name: string;
     requestCreated: Timestamp;
 };
 
-function PendingKnocks({ communityId, onAccept, onDecline, }: { communityId: string; onAccept: (outsiderUid: string) => Promise<void>; onDecline: (outsiderUid: string) => Promise<void>; }) {
+function CommunityReviewList({ communityId, banned }: { communityId: string; banned: boolean }) {
     const navigate = useNavigate();
     
-    const [rows, setRows] = useState<PendingKnockRow[]>([]);
+    const [rows, setRows] = useState<ReviewRow[]>([]);
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState<string | null>(null);
     const [actionError, setActionError] = useState<string | null>(null);
@@ -70,14 +70,14 @@ function PendingKnocks({ communityId, onAccept, onDecline, }: { communityId: str
     useEffect(() => {
         let revision = 0;
 
-        const pendingKnocks = query(
+        const reviewQuery = query(
             collection(db, communityRequestsPath(communityId)),
-            where("requestType", "==", "community_knock_request"),
-            where("status", "==", "pending"),
+            where("requestType", "==", banned ? "community_ban" : "community_knock_request"),
+            where("status", "==", banned ? "blocked" : "pending"),
         );
 
         const unsubscribe = onSnapshot(
-            pendingKnocks,
+            reviewQuery,
             async snapshot => {
                 const current = ++revision;
                 const nextRows = await Promise.all(
@@ -100,9 +100,9 @@ function PendingKnocks({ communityId, onAccept, onDecline, }: { communityId: str
             },
             (err) => {
                 ++revision;
-                console.error("Failed to listen for pending knocks:", err);
+                console.error("Failed to load community review list:", err);
                 setRows([]);
-                setLoadError("Unable to load pending join requests.");
+                setLoadError(banned ? "Unable to load banned users." : "Unable to load pending join requests.");
                 setLoading(false);
             },
         );
@@ -111,9 +111,9 @@ function PendingKnocks({ communityId, onAccept, onDecline, }: { communityId: str
             ++revision;
             unsubscribe();
         };
-    }, [communityId]);
+    }, [communityId, banned]);
 
-    async function handleDecision(row: PendingKnockRow, decide: (outsiderUid: string) => Promise<void>,) {
+    async function handleDecision(row: ReviewRow, decide: (outsiderUid: string) => Promise<void>,) {
         if (processingId) return;
 
         setProcessingId(row.id);
@@ -132,11 +132,11 @@ function PendingKnocks({ communityId, onAccept, onDecline, }: { communityId: str
 
     if (loading) {
         return (
-            <div className="flex min-h-screen flex-col items-center justify-center gap-4">
+            <div className="flex min-h-full flex-col items-center justify-center gap-4">
                 <div className="h-12 w-12 animate-spin rounded-full border-4 border-accent-start border-t-transparent" />
     
                 <h1 className="text-3xl font-bold text-ink">
-                    Loading pending requests...
+                    {banned ? "Loading banned users..." : "Loading pending requests..."}
                 </h1>
             </div>
         );
@@ -153,7 +153,22 @@ function PendingKnocks({ communityId, onAccept, onDecline, }: { communityId: str
                 <p role="alert">{actionError}</p>
             )}
             {rows.length === 0 && (
-                <p>No pending join requests.</p>
+                <p
+                    className={`
+                        w-full
+                        h-full
+                        rounded-lg
+                        px-4 py-4
+                        bg-radial
+                        from-accent-start
+                        via-accent-middle
+                        to-accent-end
+                        border border-ink
+                        text-2xl text-center text-ink
+                    `}
+                >
+                    {banned ? "No Users Banned From The Community." : "No Pending Join Requests"}
+                </p>
             )}
 
             {rows.map(row => (
@@ -187,7 +202,7 @@ function PendingKnocks({ communityId, onAccept, onDecline, }: { communityId: str
                         </div>
 
                         <div className="text-sm">
-                            Request Sent:{" "}
+                            {banned ? "Banned On:" : "Request Sent:"}{" "}
                             {row.requestCreated.toDate().toLocaleDateString()}
                         </div>
                     </div>
@@ -197,7 +212,8 @@ function PendingKnocks({ communityId, onAccept, onDecline, }: { communityId: str
                             disabled={processingId !== null}
                             onClick={(event) => {
                                 event.stopPropagation();
-                                void handleDecision(row, onAccept)
+                                if (banned && !window.confirm(`Unban ${row.name}? They will be able to join or request membership again.`)) return;
+                                void handleDecision(row, uid => banned ? unbanCommunityMember(communityId, uid) : acceptCommunityRequest(communityId, uid))
                             }}
                             className={`
                                 rounded-lg
@@ -208,14 +224,14 @@ function PendingKnocks({ communityId, onAccept, onDecline, }: { communityId: str
                                 text-white
                             `}
                         >
-                            Accept
+                            {banned ? "Unban" : "Accept"}
                         </button>
-                        <button
+                        {!banned && <button
                             type="button"
                             disabled={processingId !== null}
                             onClick={(event) => {
                                 event.stopPropagation();
-                                void handleDecision(row, onDecline)
+                                void handleDecision(row, uid => declineCommunityRequest(communityId, uid))
                             }}
                             className={`
                                 rounded-lg
@@ -227,7 +243,7 @@ function PendingKnocks({ communityId, onAccept, onDecline, }: { communityId: str
                             `}
                         >
                             Decline
-                        </button>
+                        </button>}
                     </div>
                 </div>
             ))}
@@ -242,6 +258,7 @@ function CommunityContent({selectedSetting, activeUid, community, members, membe
     const [description, setDescription] = useState<string>(community.description);
     const [isPublic, setIsPublic] = useState(community.isPublic);
 
+    const [membersCanInviteNewMembers, setMembersCanInviteNewMembers] = useState(community.membersCanInviteNewMembers === true);
     const [moderatorsCanBanMembers, setModeratorsCanBanMembers] = useState(community.moderatorsCanBanMembers === true);
     const [membersCanEditPlaylists, setMembersCanEditPlaylists] = useState(community.membersCanEditPlaylists === true);
 
@@ -270,12 +287,17 @@ function CommunityContent({selectedSetting, activeUid, community, members, membe
 
     const [showInviteMembers, setShowInviteMembers] = useState(false);
 
-    const [membersView, setMembersView] = useState<"members" | "pending">("members");
+    const [transferTarget, setTransferTarget] = useState<string | null>(null);
+    const [transferError, setTransferError] = useState<string | null>(null);
+    const [membersView, setMembersView] = useState<"members" | "pending" | "banned">("members");
 
     const currentMembership = members.find( (member) => member.uid === activeUid );
     const memberRole = currentMembership?.role;
 
+    const canInviteMembers = (memberRole === "owner" || memberRole === "moderator") || (memberRole === "member" && community.membersCanInviteNewMembers === true);
     const canReviewKnocks = community.ownerUid === activeUid || memberRole === "moderator";
+    const canReviewBans = community.ownerUid === activeUid || (memberRole === "moderator" && community.moderatorsCanBanMembers === true);
+    const showingBanned = canReviewBans && membersView === "banned";
     const showingPending = canReviewKnocks && membersView === "pending";
 
     async function handleUpload( event: ChangeEvent<HTMLInputElement> ) {
@@ -306,6 +328,24 @@ function CommunityContent({selectedSetting, activeUid, community, members, membe
         }
     }
 
+    async function handleTransfer(member: CommunityMembership) {
+        const name = member.userDisplayName || member.uid;
+        if (!window.confirm(`Transfer ownership of ${community.name} to ${name}? You will become a moderator. Only the new owner can transfer ownership back.`)) {
+            return;
+        }
+
+        setTransferTarget(member.uid);
+        setTransferError(null);
+        try {
+            await transferCommunityOwnership(community.id, member.uid);
+            refreshData();
+        } catch (err) {
+            setTransferError(err instanceof Error ? err.message : "Unable to transfer ownership.");
+        } finally {
+            setTransferTarget(null);
+        }
+    }
+
     async function handleRoleChange(uid: string, role: CommunityRole) {
         try {
             setError(null);
@@ -326,7 +366,7 @@ function CommunityContent({selectedSetting, activeUid, community, members, membe
                 setSubmitting(true);
                 setError(null);
     
-                await updateCommunity(community.id, communityIcon ?? "", description, isPublic, { moderatorsCanBanMembers, membersCanEditPlaylists });
+                await updateCommunity(community.id, communityIcon ?? "", description, isPublic, { membersCanInviteNewMembers, moderatorsCanBanMembers, membersCanEditPlaylists });
                 refreshData();
             } catch (error) {
                 console.error("Failed to update member role:", error);
@@ -343,6 +383,7 @@ function CommunityContent({selectedSetting, activeUid, community, members, membe
             setCommunityIcon(community.communityIcon);
             setDescription(community.description);
             setIsPublic(community.isPublic);
+            setMembersCanInviteNewMembers(community.membersCanInviteNewMembers === true);
             setModeratorsCanBanMembers(community.moderatorsCanBanMembers === true);
             setMembersCanEditPlaylists(community.membersCanEditPlaylists === true);
         }
@@ -678,89 +719,66 @@ function CommunityContent({selectedSetting, activeUid, community, members, membe
         case "members":
             return (
                 <div className="w-full h-full rounded-lg bg-radial from-accent-base-start via-accent-base-middle to-accent-base-end border-2 border-accent-start inset-shadow-sm">
-                    <div className="flex flex-col gap-4 m-6">
+                    <div className="flex h-full min-h-0 flex-col gap-2 p-2 sm:gap-4 sm:p-6">
                         {canReviewKnocks && (
-                            <div role="group" aria-label="Friend list view" className="flex flex-row items-center gap-4 mx-6">
-                                <button
-                                    type="button"
-                                    aria-pressed={membersView === "members"}
-                                    onClick={() => setMembersView("members")}
-                                    className={`
-                                        w-1/2
-                                        rounded-lg 
-                                        px-4 py-2 
-                                        bg-linear-to-b
-                                        from-contrast-start
-                                        via-contrast-middle
-                                        to-contrast-end
-                                        border-2 border-contrast-start
-                                        brightness-80
-                                        aria-pressed:brightness-100
-                                        text-ink
-                                        hover:scale-102
-                                        hover:brightness-120
-                                        active:scale-99
-                                        active:opacity-30%
-                                        active:brightness-60
-                                        transition
-                                        duration-200
-                                    `}
-                                >
-                                    Members
-                                </button>
-                                <button
-                                    type="button"
-                                    aria-pressed={membersView === "pending"}
-                                    onClick={() => setMembersView("pending")}
-                                    className={`
-                                        w-1/2
-                                        rounded-lg
-                                        px-4 py-2
-                                        bg-linear-to-b
-                                        from-contrast-start
-                                        via-contrast-middle
-                                        to-contrast-end
-                                        border-2 border-contrast-start
-                                        brightness-80
-                                        aria-pressed:brightness-100
-                                        text-ink
-                                        hover:scale-102
-                                        hover:brightness-120
-                                        active:scale-99
-                                        active:opacity-30%
-                                        active:brightness-60
-                                        transition
-                                        duration-200
-                                    `}
-                                >
-                                    Pending requests
-                                </button>
+                            <div role="group" aria-label="Community member views" className="flex shrink-0 gap-2 sm:mx-6">
+                                {(["members", "pending", "banned"] as const).filter(view => view !== "banned" || canReviewBans).map(view => (
+                                    <button
+                                        key={view}
+                                        type="button"
+                                        aria-pressed={view === (showingPending ? "pending" : showingBanned ? "banned" : "members")}
+                                        onClick={() => setMembersView(view)}
+                                        className={`
+                                            min-w-0 
+                                            flex-1 
+                                            rounded-lg 
+                                            px-1 py-2
+                                            border-2 border-contrast-start 
+                                            bg-linear-to-b 
+                                            from-contrast-start 
+                                            via-contrast-middle 
+                                            to-contrast-end  
+                                            text-ink 
+                                            brightness-80 
+                                            aria-pressed:brightness-110 
+                                            sm:px-4
+                                            hover:scale-102
+                                            hover:brightness-130
+                                            active:scale-99
+                                            active:opacity-30%
+                                            active:brightness-60
+                                            transition
+                                            duration-200
+                                        `}
+                                    >
+                                        {{ members: "Members", pending: "Pending Requests", banned: "Banned Users" }[view]}
+                                    </button>
+                                ))}
                             </div>
                         )}
-                        {showingPending ? (
-                            <div className="overflow-y-auto overscroll-contain">
-                                <PendingKnocks
-                                    key={`${community.id}:${activeUid}`}
+                        {showingPending || showingBanned ? (
+                            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+                                <CommunityReviewList
+                                    key={`${community.id}:${activeUid}:${membersView}`}
                                     communityId={community.id}
-                                    onAccept={outsiderUid => acceptCommunityRequest(community.id, outsiderUid)}
-                                    onDecline={outsiderUid => declineCommunityRequest(community.id, outsiderUid)}
+                                    banned={showingBanned}
                                 />
                             </div>
                         ) : (
-                            <div className="flex flex-col gap-4">
-                                {memberLoading && (
-                                    <div className="flex min-h-screen flex-col items-center justify-center gap-4">
-                                        <div className="h-12 w-12 animate-spin rounded-full border-4 border-accent-start border-t-transparent" />
-                            
-                                        <h1 className="text-3xl font-bold text-ink">
-                                            Loading members...
-                                        </h1>
-                                    </div>
-                                )}
-                                {memberError && (
-                                    <p role="alert">{memberError}</p>
-                                )}
-                                <div className="flex flex-col overflow-y-auto overscroll-contain gap-2">
+                            <div className="flex min-h-0 flex-1 flex-col gap-4">
+                                <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain [&>*]:shrink-0">
+                                    {memberLoading && (
+                                        <div className="flex min-h-full flex-col items-center justify-center gap-4">
+                                            <div className="h-12 w-12 animate-spin rounded-full border-4 border-accent-start border-t-transparent" />
+
+                                            <h1 className="text-3xl font-bold text-ink">
+                                                Loading members...
+                                            </h1>
+                                        </div>
+                                    )}
+                                    {memberError && (
+                                        <p role="alert">{memberError}</p>
+                                    )}
                                     {!memberLoading && !memberError && (
                                         members.map((member) => {
                                             const isCommunityOwner = member.uid === community.ownerUid;
@@ -779,7 +797,7 @@ function CommunityContent({selectedSetting, activeUid, community, members, membe
                                                     }}
                                                     className="
                                                         rounded-lg
-                                                        flex flex-row
+                                                        flex min-w-0 flex-wrap
                                                         items-center
                                                         justify-between
                                                         gap-4
@@ -788,13 +806,13 @@ function CommunityContent({selectedSetting, activeUid, community, members, membe
                                                         via-accent-middle
                                                         to-accent-end
                                                         border border-line
-                                                        py-3 px-6
+                                                        p-3 sm:px-6
                                                         cursor-pointer
                                                         transition
                                                         hover:brightness-110
                                                     "
                                                 >
-                                                    <div className="flex flex-col min-w-0">
+                                                    <div className="flex min-w-0 flex-[1_1_12rem] flex-col">
                                                         <div className="text-xl font-semibold truncate">
                                                             {member.userDisplayName}
                                                         </div>
@@ -805,7 +823,7 @@ function CommunityContent({selectedSetting, activeUid, community, members, membe
                                                         </div>
                                                     </div>
 
-                                                    <div className="flex flex-row gap-4">
+                                                    <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
                                                         {currentMembership && member.uid !== activeUid && (
                                                             <button
                                                                 type="button"
@@ -820,7 +838,7 @@ function CommunityContent({selectedSetting, activeUid, community, members, membe
                                                                     shrink-0
                                                                     inline-flex
                                                                     items-center
-                                                                    justify-centers
+                                                                    justify-center
                                                                     px-4 py-2
                                                                     rounded-full
                                                                     border-2 border-ink
@@ -844,7 +862,7 @@ function CommunityContent({selectedSetting, activeUid, community, members, membe
                                                                     capitalize
                                                                 "
                                                             >
-                                                                Challenge
+                                                                <Swords size={20} /> Challenge
                                                             </button>
                                                         )}
 
@@ -908,6 +926,45 @@ function CommunityContent({selectedSetting, activeUid, community, members, membe
                                                                 {member.role}
                                                             </div>
                                                         )}
+                                                        {canModifyRoles && (
+                                                            <button
+                                                                type="button"
+                                                                className={`
+                                                                    shrink-0
+                                                                    inline-flex
+                                                                    items-center
+                                                                    justify-center
+                                                                    px-4 py-2
+                                                                    rounded-full
+                                                                    border-2 border-ink
+                                                                    bg-radial
+                                                                    from-contrast-start
+                                                                    via-contrast-middle
+                                                                    to-contrast-end
+                                                                    cursor-pointer
+                                                                    text-ink
+                                                                    text-sm font-semibold
+                                                                    hover:scale-105
+                                                                    hover:brightness-120
+                                                                    hover:bg-radial
+                                                                    hover:from-accent-base-start 
+                                                                    hover:via-accent-base-middle
+                                                                    hover:to-accent-base-end
+                                                                    active:scale-95
+                                                                    active:brightness-80
+                                                                    ease-in-out
+                                                                    transition-color
+                                                                    capitalize
+                                                                `}
+                                                                disabled={transferTarget !== null}
+                                                                onClick={event => {
+                                                                    event.stopPropagation();
+                                                                    void handleTransfer(member);
+                                                                }}
+                                                            >
+                                                                {transferTarget === member.uid ? "Transferring…" : "Transfer ownership"}
+                                                            </button>
+                                                        )}
                                                         {canBan && (
                                                                 <button
                                                                     className={`
@@ -947,26 +1004,29 @@ function CommunityContent({selectedSetting, activeUid, community, members, membe
                                     
                                     )}
                                 </div>
-                                <button
-                                    type="button"
-                                    onClick={() => setShowInviteMembers(true)}
-                                    className={`
-                                        w-fill
-                                        rounded-lg
-                                        border border-line
-                                        bg-radial
-                                        from-contrast-start
-                                        via-contrast-middle
-                                        to-contrast-end
-                                        text-lg font-semibold
-                                        hover:brightness-110
-                                        active:brightness-90
-                                        active:scale-99
-                                        p-2
-                                    `}
-                                >
-                                    + Invite Users to {community.name}
-                                </button>
+                                {transferError && <p role="alert">{transferError}</p>}
+                                {canInviteMembers && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowInviteMembers(true)}
+                                        className={`
+                                            w-full shrink-0
+                                            rounded-lg
+                                            border border-line
+                                            bg-radial
+                                            from-contrast-start
+                                            via-contrast-middle
+                                            to-contrast-end
+                                            text-lg font-semibold
+                                            hover:brightness-110
+                                            active:brightness-90
+                                            active:scale-99
+                                            p-2
+                                        `}
+                                    >
+                                        + Invite Users to {community.name}
+                                    </button>
+                                )}
                             </div>
                         )}
                     </div>
@@ -985,7 +1045,7 @@ function CommunityContent({selectedSetting, activeUid, community, members, membe
                 <div className="w-full h-full rounded-lg bg-radial from-accent-base-start via-accent-base-middle to-accent-base-end border-2 border-accent-start inset-shadow-sm overflow-scroll overscroll-contain">
                     <div className="flex flex-col items-center gap-4 m-6">
                         <div className="flex flex-col gap-2">
-                            <div className="w-full flex text-left text-md font-medium text-accent-start select-none">
+                            <div className="w-full flex text-left text-lg font-medium text-accent-start select-none">
                                 Community Icon:
                             </div>
                             <div className="relative h-36 w-36">
@@ -1014,7 +1074,7 @@ function CommunityContent({selectedSetting, activeUid, community, members, membe
                         <div className="w-full flex flex-col gap-2">
                             <label
                                 htmlFor="communityDescription"
-                                className="text-md font-medium text-accent-start select-none"
+                                className="text-lg font-medium text-accent-start select-none"
                             >
                                 Community Description:
                             </label>
@@ -1047,7 +1107,7 @@ function CommunityContent({selectedSetting, activeUid, community, members, membe
                         <div className="w-full flex flex-col gap-2">
                             <label
                                 htmlFor="communityPublicity"
-                                className="text-md font-medium text-accent-start select-none"
+                                className="text-lg font-medium text-accent-start select-none"
                             >
                                 Community Publicity:
                             </label>
@@ -1081,8 +1141,12 @@ function CommunityContent({selectedSetting, activeUid, community, members, membe
                         </div>
 
                         {community.ownerUid === activeUid && (
-                            <fieldset className="flex flex-col gap-3" disabled={submitting}>
-                                <legend className="font-semibold">Community permissions</legend>
+                            <fieldset className="w-full flex flex-col gap-2" disabled={submitting}>
+                                <legend className="text-lg font-medium text-accent-start select-none">Community Permissions:</legend>
+                                <label className="flex items-center gap-2">
+                                    <input type="checkbox" checked={membersCanInviteNewMembers} onChange={event => setMembersCanInviteNewMembers(event.target.checked)} />
+                                    Allow existing members to invite new members
+                                </label>
                                 <label className="flex items-center gap-2">
                                     <input type="checkbox" checked={moderatorsCanBanMembers} onChange={event => setModeratorsCanBanMembers(event.target.checked)} />
                                     Allow moderators to ban general members
@@ -1163,7 +1227,8 @@ export function UserCommunity() {
     const [community, setCommunity] = useState<Community | null>(null);
     const [members, setMembers] = useState<CommunityMembership[]>([]);
 
-    const [selectedSetting, setSelectedSetting] = useState<CommunitySections>("announcements");
+    const { state } = useLocation();
+    const [selectedSetting, setSelectedSetting] = useState<CommunitySections>(state?.section === "playlists" ? "playlists" : "announcements");
     const [initials, setInitials] = useState<string>("");
 
     const [loading, setLoading] = useState(true);
@@ -1270,7 +1335,7 @@ export function UserCommunity() {
     }, [communityId, profile?.uid]);
 
     return (
-        <main className="h-screen flex flex-col overflow-hidden">
+        <main className="h-dvh flex flex-col overflow-hidden">
             <header className={`
                 shrink-0
                 flex items-center justify-between 
@@ -1333,7 +1398,7 @@ export function UserCommunity() {
             )}
 
             {community && members && user && profile && (
-                <div className="flex flex-col mx-12 my-6">
+                <div className="flex min-h-0 min-w-0 flex-1 flex-col mx-2 my-2 sm:mx-6 lg:mx-12 lg:my-6">
                     <div className="
                         flex flex-row items-center
                         gap-6
@@ -1345,7 +1410,7 @@ export function UserCommunity() {
                                 src={community.communityIcon}
                                 alt=""
                                 className="
-                                    ml-6 h-32 w-32
+                                    sm:ml-6 size-14 md:size-32
                                     rounded-full
                                     object-cover
                                     outline-4 outline-accent-start
@@ -1353,9 +1418,9 @@ export function UserCommunity() {
                             />
                         ) : (
                             <div className="
-                                ml-6 shrink-0
+                                sm:ml-6 shrink-0
                                 flex justify-center items-center
-                                h-32 w-32
+                                size-14 md:size-32
                                 rounded-full
                                 bg-accent-base-start
                                 text-4xl font-semibold text-ink
@@ -1364,12 +1429,12 @@ export function UserCommunity() {
                             </div>
                         )}
 
-                        <h1 className="text-6xl font-bold text-accent-start">
+                        <h1 className="min-w-0 truncate text-3xl md:text-6xl font-bold text-accent-start">
                             {community.name}
                         </h1>
                     </div>
 
-                    <nav className="flex w-full items-stretch rounded-b-lg">
+                    <nav className="flex w-full shrink-0 items-stretch overflow-x-auto rounded-b-lg">
                         {sections.map((section) => {
                             const isSelected = selectedSetting === section.id;
                             if ((section.id !== 'settings') || ((profile.uid === community.ownerUid) && (section.id === 'settings'))) {
@@ -1411,7 +1476,7 @@ export function UserCommunity() {
                         })}
                     </nav>
 
-                    <div className="flex-1 min-h-0 overflow-y-auto p-6 mx-2 my-2">
+                    <div className="flex-1 min-h-0 min-w-0 overflow-y-auto p-1 sm:p-3 lg:p-6">
                         <CommunityContent
                             selectedSetting={selectedSetting}
                             activeUid={profile.uid}

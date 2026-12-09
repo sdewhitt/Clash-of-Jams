@@ -239,6 +239,15 @@ def test_removing_a_scenario_keeps_the_order_of_the_rest(client, fake_db, me) ->
     assert order(fake_db) == ["a", "c", "d"]
 
 
+def test_undo_restores_the_last_removed_scenario_once(client, fake_db, me):
+    add_playlist(fake_db, "mine", me, scenarios=["a", "b", "c"])
+    path = f"{PLAYLISTS}/mine/scenarios/b"
+    assert client.delete(path).status_code == 200
+    assert client.post(path + "/restore").status_code == 200
+    assert order(fake_db) == ["a", "b", "c"]
+    assert client.post(path + "/restore").status_code == 409
+
+
 def test_removing_a_scenario_that_is_not_there_is_404(client, fake_db, me) -> None:
     add_playlist(fake_db, "mine", me, scenarios=["a"])
 

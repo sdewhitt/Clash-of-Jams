@@ -601,9 +601,10 @@ service cloud.firestore {
       allow update: if signedIn()
         && (isSelf(resource.data.ownerUid) || isAdmin())
         && request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['communityIcon', 'description', 'isPublic', 'moderatorsCanBanMembers', 'membersCanEditPlaylists'])
-        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['moderatorsCanBanMembers', 'membersCanEditPlaylists'])
+          .hasOnly(['communityIcon', 'description', 'isPublic', 'membersCanInviteNewMembers', 'moderatorsCanBanMembers', 'membersCanEditPlaylists'])
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['membersCanInviteNewMembers', 'moderatorsCanBanMembers', 'membersCanEditPlaylists'])
             || isSelf(resource.data.ownerUid))
+        && request.resource.data.get('membersCanInviteNewMembers', false) is bool
         && request.resource.data.get('moderatorsCanBanMembers', false) is bool
         && request.resource.data.get('membersCanEditPlaylists', false) is bool
         && request.resource.data.communityIcon is string
@@ -652,6 +653,13 @@ service cloud.firestore {
         allow list: if canReviewKnocks()
           && resource.data.requestType == 'community_knock_request'
           && resource.data.status == 'pending';
+
+        allow list: if signedIn()
+          && resource.data.requestType == 'community_ban'
+          && resource.data.status == 'blocked'
+          && (community().ownerUid == request.auth.uid
+              || (community().get('moderatorsCanBanMembers', false) == true
+                  && get(/databases/$(database)/documents/communities/$(communityId)/members/$(request.auth.uid)).data.role == 'moderator'));
 
         allow create, update, delete: if false;
       }
