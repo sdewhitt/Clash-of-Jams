@@ -64,6 +64,8 @@ interface PianoRollProps {
   readOnly?: boolean
   /** Note indices to highlight, e.g. ones an image import was unsure of. */
   flagged?: ReadonlySet<number>
+  /** Faint outlines drawn behind the notes, e.g. where a clean-up moved them from. */
+  ghostNotes?: readonly ExpectedNote[]
 }
 
 export function PianoRoll({
@@ -72,6 +74,7 @@ export function PianoRoll({
   onChange: commit,
   readOnly = false,
   flagged,
+  ghostNotes,
 }: PianoRollProps) {
   const onChange = (next: NoteChart) => {
     if (!readOnly) commit(next)
@@ -359,6 +362,22 @@ export function PianoRoll({
                 className="pointer-events-none absolute inset-0"
                 style={{ backgroundImage: gridLines(barBeats) }}
               />
+
+              {ghostNotes?.map((note) => (
+                <div
+                  key={`ghost-${note.index}`}
+                  aria-hidden
+                  data-ghost
+                  className="pointer-events-none absolute rounded border-2 border-dashed border-ink
+                    opacity-40"
+                  style={{
+                    top: (EDITOR_LIMITS.maxPitch - note.midiPitch) * ROW_HEIGHT + 1,
+                    left: Math.max(0, note.startBeat) * BEAT_WIDTH,
+                    width: Math.max(note.durationBeats * BEAT_WIDTH, 8),
+                    height: ROW_HEIGHT - 2,
+                  }}
+                />
+              ))}
 
               {notes.map((note, index) => {
                 const view = previewOf(note, drag, index)
