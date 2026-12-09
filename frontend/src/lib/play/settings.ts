@@ -8,14 +8,21 @@ import { doc, getDoc, serverTimestamp, setDoc, updateDoc } from 'firebase/firest
 import { DEFAULT_INPUT_CHOICE, type AudioInputChoice } from '@/audio/devices'
 import { db } from '@/lib/firebase'
 import { COLLECTIONS, newUserSettings } from '@/lib/schema/collections'
-import type { UserSettings } from '@/lib/schema/types'
+import type { GameplayVisualization, UserSettings } from '@/lib/schema/types'
+
+export const DEFAULT_VISUALIZATION: GameplayVisualization = 'highway'
+const VISUALIZATION_STORAGE_KEY = 'coj:gameplay-visualization'
 
 type LatencyField = 'inputLatencyOffsetMs' | 'midiLatencyOffsetMs'
 
 type GameplaySettings = Partial<
   Pick<
     UserSettings,
-    LatencyField | 'audioInputDeviceId' | 'audioInputDeviceLabel' | 'audioInputChannel'
+    | LatencyField
+    | 'audioInputDeviceId'
+    | 'audioInputDeviceLabel'
+    | 'audioInputChannel'
+    | 'gameplayVisualization'
   >
 >
 
@@ -82,4 +89,42 @@ export async function saveAudioInputChoice(uid: string, choice: AudioInputChoice
     audioInputDeviceLabel: choice.deviceLabel,
     audioInputChannel: choice.channel,
   })
+}
+
+function isVisualization(value: unknown): value is GameplayVisualization {
+  return value === 'highway' || value === 'falling'
+}
+
+/** Reads the last chosen visualization from localStorage, defaulting to 'highway'. */
+export function loadLocalVisualization(): GameplayVisualization {
+  try {
+    const stored = globalThis.localStorage?.getItem(VISUALIZATION_STORAGE_KEY)
+    return isVisualization(stored) ? stored : DEFAULT_VISUALIZATION
+  } catch {
+    return DEFAULT_VISUALIZATION
+  }
+}
+
+/** Persists the chosen visualization in localStorage for the next setup screen. */
+export function saveLocalVisualization(mode: GameplayVisualization): void {
+  try {
+    globalThis.localStorage?.setItem(VISUALIZATION_STORAGE_KEY, mode)
+  } catch {
+    // Ignore storage errors (e.g. private browsing quota).
+  }
+}
+
+/** Resolves the saved visualization from Firestore settings, falling back to localStorage. */
+export function visualizationFrom(
+  settings: Partial<UserSettings> | null | undefined,
+): GameplayVisualization {
+  if (settings && isVisualization(settings.gameplayVisualization)) {
+    return settings.gameplayVisualization
+  }
+  return loadLocalVisualization()
+}
+
+export async function saveVisualization(uid: string, mode: GameplayVisualization): Promise<void> {
+  saveLocalVisualization(mode)
+  await updateSettings(uid, { gameplayVisualization: mode })
 }

@@ -185,6 +185,28 @@ describe('PlaylistDetail', () => {
     expect(screen.getByText(/Only its owner can change it/)).toBeInTheDocument()
   })
 
+  it('renders an official catalog playlist as read-only with Play buttons', async () => {
+    renderPlaylist({
+      '/playlists/p1': {
+        body: playlist([entry('a')], {
+          ownerUid: 'admin',
+          name: 'Start Here',
+          description: 'Beginner drills',
+          isPublic: true,
+          isCatalog: true,
+          canEdit: false,
+          canDelete: false,
+        }),
+      },
+    })
+
+    expect(await screen.findByRole('button', { name: 'Play A' })).toBeInTheDocument()
+    expect(screen.getByText('Beginner drills')).toBeInTheDocument()
+    expect(screen.getByText(/Official Clash of Jams training playlist/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Delete playlist' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Remove A' })).not.toBeInTheDocument()
+  })
+
   it('explains a playlist that is missing or not shared', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     renderPlaylist({})

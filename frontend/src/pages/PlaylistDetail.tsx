@@ -131,7 +131,14 @@ export function PlaylistDetail() {
                 }
               />
             ) : (
-              <p className="text-sm text-muted">Shared with you. Only its owner can change it.</p>
+              <div className="flex flex-col gap-1">
+                {playlist.description && <p className="text-base text-ink">{playlist.description}</p>}
+                <p className="text-sm text-muted">
+                  {playlist.isCatalog
+                    ? 'Official Clash of Jams training playlist. Read-only.'
+                    : 'Shared with you. Only its owner can change it.'}
+                </p>
+              </div>
             )}
 
             {actionError && <p role="alert">{actionError}</p>}

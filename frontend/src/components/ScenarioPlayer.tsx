@@ -26,15 +26,18 @@ import { ScenarioPlayback } from '@/components/ScenarioPlayback'
 import { SpeedControl } from '@/components/SpeedControl'
 import { pitchName } from '@/lib/chart/notes'
 import { scheduleClicks } from '@/lib/play/metronome'
+import { loadLocalVisualization, saveLocalVisualization } from '@/lib/play/settings'
 import { clampSpeed, DEFAULT_SPEED, describeTempo, playedBpm } from '@/lib/play/speed'
 import { buildTimeline } from '@/lib/play/timeline'
 import {
   INSTRUMENTS,
   type ExpectedNote,
+  type GameplayVisualization,
   type Instrument,
   type ScoringRules,
   type TempoMapEntry,
 } from '@/lib/schema/types'
+import { FallingNotes } from '@/pages/play/FallingNotes'
 import { NoteHighway } from '@/pages/play/NoteHighway'
 import { explainScore, type ScoreExplanation } from '@/scoring/explain'
 import { scorePerformance, type PerformedNote, type ScoreResult } from '@/scoring/score'
@@ -51,6 +54,7 @@ export interface PlayerSetup {
   instrument: Instrument
   inputKind: InputKind
   midiDeviceId: string
+  visualization?: GameplayVisualization
 }
 
 export interface FinishedRun extends PlayerSetup {
@@ -81,6 +85,10 @@ type ScenarioPlayerProps = {
   audioInput?: AudioInputChoice
   /** Called when the player picks another interface or input, so it can be remembered. */
   onAudioInputChange?: (choice: AudioInputChoice) => void
+  /** The saved gameplay visualization; defaults to localStorage or 'highway'. */
+  visualization?: GameplayVisualization
+  /** Called when the player switches visualization in setup, so it can be remembered. */
+  onVisualizationChange?: (mode: GameplayVisualization) => void
   /** The previous run's choices, when replaying. Falls back to defaultInstrument and the microphone. */
   initialSetup?: PlayerSetup | null
   /** Told when the count-in starts and when the run ends, so the page can hide its chrome. */
@@ -141,6 +149,8 @@ export function ScenarioPlayer({
   initialSpeed = DEFAULT_SPEED,
   audioInput = DEFAULT_INPUT_CHOICE,
   onAudioInputChange,
+  visualization: savedVisualizationProp,
+  onVisualizationChange,
 }: ScenarioPlayerProps) {
   const [mode, setMode] = useState<Mode>('setup')
   const [instrument, setInstrument] = useState<Instrument>(
@@ -150,6 +160,9 @@ export function ScenarioPlayer({
     initialSetup?.inputKind ?? (defaultInstrument === 'midi' ? 'midi' : 'microphone'),
   )
   const [speed, setSpeed] = useState(() => clampSpeed(initialSpeed))
+  const [visualization, setVisualization] = useState<GameplayVisualization>(
+    () => initialSetup?.visualization ?? savedVisualizationProp ?? loadLocalVisualization(),
+  )
   const [inputChoice, setInputChoice] = useState<AudioInputChoice>(audioInput)
   const [checkingLevel, setCheckingLevel] = useState(false)
   const [midiAccess, setMidiAccess] = useState<MIDIAccess | null>(null)
@@ -171,6 +184,13 @@ export function ScenarioPlayer({
   if (savedInput !== audioInput) {
     setSavedInput(audioInput)
     setInputChoice(audioInput)
+  }
+  const [syncedVisualization, setSyncedVisualization] = useState(savedVisualizationProp)
+  if (syncedVisualization !== savedVisualizationProp) {
+    setSyncedVisualization(savedVisualizationProp)
+    if (savedVisualizationProp && !initialSetup?.visualization) {
+      setVisualization(savedVisualizationProp)
+    }
   }
 
   const timeline = useMemo(
@@ -203,6 +223,12 @@ export function ScenarioPlayer({
     setInputChoice(choice)
     setError(null)
     onAudioInputChange?.(choice)
+  }
+
+  function chooseVisualization(mode: GameplayVisualization) {
+    setVisualization(mode)
+    saveLocalVisualization(mode)
+    onVisualizationChange?.(mode)
   }
 
   // Ask for MIDI access when the player picks a MIDI controller, and keep the device list fresh.
@@ -410,6 +436,7 @@ export function ScenarioPlayer({
       instrument,
       inputKind,
       midiDeviceId,
+      visualization,
       speedMultiplier: speed,
       performed,
       result,
@@ -467,13 +494,20 @@ export function ScenarioPlayer({
     const progress = Math.min(100, Math.max(0, (elapsedMs / endMs) * 100))
     return (
       <div className="flex w-full max-w-xl flex-col items-center gap-6 text-ink">
-        {timeline && (
-          <NoteHighway
-            timeline={timeline}
-            getPositionMs={getPositionMs}
-            getLivePitch={getLivePitch}
-          />
-        )}
+        {timeline &&
+          (visualization === 'falling' ? (
+            <FallingNotes
+              timeline={timeline}
+              getPositionMs={getPositionMs}
+              getLivePitch={getLivePitch}
+            />
+          ) : (
+            <NoteHighway
+              timeline={timeline}
+              getPositionMs={getPositionMs}
+              getLivePitch={getLivePitch}
+            />
+          ))}
         {countIn && timeline ? (
           <p className="text-6xl font-bold tabular-nums">
             {Math.ceil(-elapsedMs / timeline.countInBeatMs)}
@@ -613,6 +647,18 @@ export function ScenarioPlayer({
           </select>
         </label>
       )}
+
+      <label className={labelClass}>
+        Visualization
+        <select
+          value={visualization}
+          onChange={(e) => chooseVisualization(e.target.value as GameplayVisualization)}
+          className={controlClass}
+        >
+          <option value="highway">Highway</option>
+          <option value="falling">Falling</option>
+        </select>
+      </label>
 
       <SpeedControl value={speed} onChange={setSpeed} tempoMap={tempoMap} />
 

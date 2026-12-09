@@ -334,3 +334,37 @@ def test_general_member_playlist_permission(client, fake_db, me):
     fake_db.put("communities/jazz", community)
     assert client.patch(path, json={"name": "Saturday"}).status_code == 403
     assert client.post(PLAYLISTS, json={"name": "Sunday", "communityId": "jazz"}).status_code == 403
+
+
+def test_catalog_playlists_are_visible_to_all_users_and_read_only(client, fake_db, me) -> None:
+    when = datetime(2026, 9, 1, tzinfo=UTC)
+    add_scenario(fake_db, "train_1")
+    add_scenario(fake_db, "train_2")
+    fake_db.put("playlists/cat_start_here", {
+        "id": "cat_start_here",
+        "ownerUid": "admin",
+        "name": "Start Here",
+        "description": "Beginner exercises",
+        "isPublic": True,
+        "isCatalog": True,
+        "scenarioIds": ["train_1"],
+        "createdAt": when,
+        "updatedAt": when,
+    })
+
+    listed = client.get(PLAYLISTS).json()
+    assert [p["name"] for p in listed] == ["Start Here"]
+    assert listed[0]["isCatalog"] is True
+    assert listed[0]["canEdit"] is False
+    assert listed[0]["canDelete"] is False
+
+    detail = client.get(f"{PLAYLISTS}/cat_start_here")
+    assert detail.status_code == 200
+    assert detail.json()["entries"] == [{"scenarioId": "train_1", "title": "Train_1", "available": True}]
+
+    # Users cannot modify or delete a catalog playlist.
+    assert client.patch(f"{PLAYLISTS}/cat_start_here", json={"name": "Hacked"}).status_code == 403
+    assert client.delete(f"{PLAYLISTS}/cat_start_here").status_code == 403
+    assert client.post(f"{PLAYLISTS}/cat_start_here/scenarios", json={"scenarioId": "train_2"}).status_code == 403
+    assert client.delete(f"{PLAYLISTS}/cat_start_here/scenarios/train_1").status_code == 403
+    assert client.put(f"{PLAYLISTS}/cat_start_here/scenarios", json={"scenarioIds": ["train_1"]}).status_code == 403

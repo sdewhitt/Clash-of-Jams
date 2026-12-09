@@ -89,6 +89,9 @@ export type CommunityRole = (typeof COMMUNITY_ROLES)[number]
 export const HIT_VERDICTS = ['hit', 'missed', 'early', 'late', 'wrong_pitch', 'extra'] as const
 export type HitVerdict = (typeof HIT_VERDICTS)[number]
 
+export const GAMEPLAY_VISUALIZATIONS = ['highway', 'falling'] as const
+export type GameplayVisualization = (typeof GAMEPLAY_VISUALIZATIONS)[number]
+
 export type ModerationTargetType = 'user' | 'scenario' | 'recording'
 
 export type RelationshipStatus = 'friend' | 'friendOfFriend' | 'none'
@@ -195,6 +198,8 @@ export interface UserSettings {
   audioInputDeviceLabel?: string | null
   /** Which input of the device to analyze, from 0; null mixes every input together. */
   audioInputChannel?: number | null
+  /** Preferred gameplay note display: scrolling highway or Guitar Hero-style falling notes. */
+  gameplayVisualization?: GameplayVisualization
   masterVolume: number
   metronomeEnabled: boolean
   updatedAt: Timestamp
@@ -588,6 +593,8 @@ export interface Playlist {
   description: string
   /** Shared: anyone signed in can open it, only the owner can change it. */
   isPublic: boolean
+  /** Official admin-curated catalog playlist: visible to everyone, read-only. */
+  isCatalog?: boolean
   /** Play order. A scenario appears at most once. */
   scenarioIds: string[]
   createdAt: Timestamp

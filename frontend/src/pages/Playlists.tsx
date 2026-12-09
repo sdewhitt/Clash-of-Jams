@@ -124,8 +124,9 @@ export function PlaylistPanel({ communityId, canCreate = true }: { communityId?:
                   className="flex w-full cursor-pointer items-center gap-4 rounded-xl border-3 border-accent-start bg-linear-to-r from-accent-base-start via-accent-base-middle to-accent-base-end px-5 py-3 text-left hover:brightness-105"
                 >
                   <span className="min-w-0 flex-1 truncate text-xl font-bold">{playlist.name}</span>
+                  {playlist.isCatalog && <span className="text-xs font-semibold text-muted">Official</span>}
                   {playlist.communityId && <span>{playlist.communityName ?? playlist.communityId}</span>}
-                  {playlist.isPublic && <span className="text-xs text-muted">Shared</span>}
+                  {!playlist.isCatalog && playlist.isPublic && <span className="text-xs text-muted">Shared</span>}
                   <span className="text-sm text-muted">
                     {playlist.scenarioIds.length}{' '}
                     {playlist.scenarioIds.length === 1 ? 'scenario' : 'scenarios'}

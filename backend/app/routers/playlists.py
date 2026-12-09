@@ -49,7 +49,10 @@ def _create_playlist(tx, playlist_ref, uid: str, payload: PlaylistCreate) -> Pla
         created_at=now,
         updated_at=now,
     )
-    tx.create(playlist_ref, playlist.model_dump(by_alias=True, exclude={"can_edit", "can_delete", "community_name"}))
+    tx.create(
+        playlist_ref,
+        playlist.model_dump(by_alias=True, exclude={"can_edit", "can_delete", "is_catalog", "community_name"}),
+    )
     playlist.can_delete = owner_uid is not None or access["canDelete"]
     playlist.can_edit = True
     return playlist
@@ -71,7 +74,13 @@ def list_my_playlists(
     if community_id is None:
         own = collection.where(filter=FieldFilter("ownerUid", "==", user.uid)).stream()
         playlists.extend(Playlist.model_validate({**doc.to_dict(), "canEdit": True, "canDelete": True})
-                         for doc in own if not doc.to_dict().get("communityId"))
+                         for doc in own if not doc.to_dict().get("communityId") and not doc.to_dict().get("isCatalog"))
+        seen_ids = {p.id for p in playlists}
+        catalog = collection.where(filter=FieldFilter("isCatalog", "==", True)).stream()
+        for doc in catalog:
+            data = doc.to_dict()
+            if data.get("id", doc.id) not in seen_ids:
+                playlists.append(Playlist.model_validate({**data, "canEdit": False, "canDelete": False, "isCatalog": True}))
     ids = [community_id] if community_id is not None else []
     if include_community and community_id is None:
         profile = db.collection("users").document(user.uid).get().to_dict() or {}
@@ -211,6 +220,8 @@ def _readable(playlist_id: str, uid: str, tx=None) -> dict:
     snapshot = db.collection("playlists").document(playlist_id).get(transaction=tx)
     if snapshot.exists:
         playlist = snapshot.to_dict()
+        if playlist.get("isCatalog"):
+            return {**playlist, "canEdit": False, "canDelete": False, "isCatalog": True}
         if playlist.get("communityId"):
             return {**playlist, **_community_access(playlist["communityId"], uid, tx)}
         owner = playlist["ownerUid"] == uid

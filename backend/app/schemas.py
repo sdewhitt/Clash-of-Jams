@@ -343,6 +343,7 @@ class Playlist(ApiModel):
     id: str
     can_edit: bool = False
     can_delete: bool = False
+    is_catalog: bool = False
     community_name: str | None = None
     owner_uid: str | None = None
     community_id: str | None = None

@@ -12,13 +12,26 @@ import { StarPicker } from "@/components/StarRating"
 import type { AudioInputChoice } from "@/audio/devices"
 import { ApiError, apiFetch } from "@/lib/api"
 import { useAuth } from "@/lib/auth/useAuth"
-import { audioInputChoiceFrom, saveAudioInputChoice } from "@/lib/play/settings"
+import {
+    audioInputChoiceFrom,
+    saveAudioInputChoice,
+    saveVisualization,
+    visualizationFrom,
+} from "@/lib/play/settings"
 import { DEFAULT_SPEED } from "@/lib/play/speed"
 import { buildTimeline, resolveScoringRules } from "@/lib/play/timeline"
 import { getUserSettings } from "@/lib/profile/userSettings"
 import { submitRun, type SubmittedRun } from "@/lib/runs/store"
 import { loadScenario } from "@/lib/scenarios/store"
-import type { ExpectedNote, Instrument, ScenarioReview, ScoringRules, TempoMapEntry } from "@/lib/schema/types"
+import type {
+    ExpectedNote,
+    GameplayVisualization,
+    Instrument,
+    ScenarioReview,
+    ScoringRules,
+    TempoMapEntry,
+} from "@/lib/schema/types"
+import { FallingNotes } from "@/pages/play/FallingNotes"
 import { NoteHighway } from "@/pages/play/NoteHighway"
 import { NotificationButton } from "@/components/NotificationButton"
 import { LiveElo } from "@/components/LiveElo"
@@ -43,6 +56,7 @@ type PlayableScenario = {
     instrument: Instrument
     latencyMs: number
     audioInput: AudioInputChoice
+    visualization: GameplayVisualization
 }
 
 const buttonClass = `
@@ -137,6 +151,7 @@ export function PlayScenario() {
                     instrument: scenario.instrument,
                     latencyMs: settings?.inputLatencyOffsetMs ?? 0,
                     audioInput: audioInputChoiceFrom(settings),
+                    visualization: visualizationFrom(settings),
                 })
             } catch (err) {
                 setLoadError(friendlyError(err, "Could not load this scenario."))
@@ -154,6 +169,7 @@ export function PlayScenario() {
             instrument: finished.instrument,
             inputKind: finished.inputKind,
             midiDeviceId: finished.midiDeviceId,
+            visualization: finished.visualization,
         })
         setPlayedAt(new Date())
         setSaved(null)
@@ -182,6 +198,12 @@ export function PlayScenario() {
         setPlayable((current) => current && { ...current, audioInput: choice })
         if (!user) return
         saveAudioInputChoice(user.uid, choice).catch(console.error)
+    }
+
+    function rememberVisualization(mode: GameplayVisualization) {
+        setPlayable((current) => current && { ...current, visualization: mode })
+        if (!user) return
+        saveVisualization(user.uid, mode).catch(console.error)
     }
 
     /** Checks the scenario can still be played, then starts a fresh run of the same version. */
@@ -288,6 +310,8 @@ export function PlayScenario() {
                             initialSpeed={speed}
                             audioInput={playable.audioInput}
                             onAudioInputChange={rememberAudioInput}
+                            visualization={playable.visualization}
+                            onVisualizationChange={rememberVisualization}
                             initialSetup={setup}
                             onFinish={finishRun}
                             onPlayingChange={setPerforming}
@@ -321,21 +345,39 @@ export function PlayScenario() {
                     )}
                     {run && playable && (
                         <div className="flex w-full max-w-xl shrink-0 flex-col gap-2">
-                            <NoteHighway
-                                timeline={buildTimeline({
-                                    notes: playable.expected,
-                                    tempoMap: playable.tempoMap,
-                                    speedMultiplier: run.speedMultiplier,
-                                })}
-                                verdicts={
-                                    new Map(
-                                        run.result.breakdown.noteResults.map((result) => [
-                                            result.expectedNoteIndex,
-                                            result.verdict,
-                                        ]),
-                                    )
-                                }
-                            />
+                            {run.visualization === "falling" ? (
+                                <FallingNotes
+                                    timeline={buildTimeline({
+                                        notes: playable.expected,
+                                        tempoMap: playable.tempoMap,
+                                        speedMultiplier: run.speedMultiplier,
+                                    })}
+                                    verdicts={
+                                        new Map(
+                                            run.result.breakdown.noteResults.map((result) => [
+                                                result.expectedNoteIndex,
+                                                result.verdict,
+                                            ]),
+                                        )
+                                    }
+                                />
+                            ) : (
+                                <NoteHighway
+                                    timeline={buildTimeline({
+                                        notes: playable.expected,
+                                        tempoMap: playable.tempoMap,
+                                        speedMultiplier: run.speedMultiplier,
+                                    })}
+                                    verdicts={
+                                        new Map(
+                                            run.result.breakdown.noteResults.map((result) => [
+                                                result.expectedNoteIndex,
+                                                result.verdict,
+                                            ]),
+                                        )
+                                    }
+                                />
+                            )}
                             <p role="status" className="text-center text-sm font-semibold text-ink">
                                 {saveMessage(saved, saveError)}
                             </p>
