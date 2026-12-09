@@ -1,8 +1,11 @@
 import { useState } from "react";
+import { RESTRICTED_NOTICE, isSocialRestricted } from "@/lib/admin";
+import { useAuth } from "@/lib/auth/useAuth";
 import { useNavigate } from "react-router";
 import { createPortal } from "react-dom";
 import { createCommunity } from "@/lib/communities/communityManagement";
 import { processImage } from "@/lib/profile/userProfile";
+import { friendlyError } from "@/lib/errors";
 
 type CreateCommunityCardProps = {
     ownerUid: string;
@@ -12,6 +15,8 @@ type CreateCommunityCardProps = {
 
 export function CreateCommunityCard(props: CreateCommunityCardProps) {
     const navigate = useNavigate();
+    // Story #3: say why instead of letting firestore.rules refuse the write.
+    const restricted = isSocialRestricted(useAuth().profile);
 
     const [communityIcon, setCommunityIcon] = useState<string | null>(null);
     const [communityName, setCommunityName] = useState<string | null>(null);
@@ -41,9 +46,7 @@ export function CreateCommunityCard(props: CreateCommunityCardProps) {
             console.error(error);
 
             setError(
-                error instanceof Error
-                    ? error.message
-                    : "Failed to upload avatar."
+                friendlyError(error, "Failed to upload avatar.")
             );
 
         } finally {
@@ -59,13 +62,14 @@ export function CreateCommunityCard(props: CreateCommunityCardProps) {
             setSubmitting(true);
             setError(null);
 
-            const communityId = await createCommunity(communityIcon ?? "", communityName ?? "", description ?? "", props.ownerUid, props.ownerDisplayName, isPublic);
+            if (restricted) throw new Error(RESTRICTED_NOTICE);
+            const communityId = await createCommunity(communityIcon ?? "", communityName ?? "", description ?? "", isPublic);
 
             navigate(`/community/${encodeURIComponent(communityId)}`, { replace: true });
         } catch (err) {
             console.error("Failed to create community:",  err );
 
-            setError(err instanceof Error ? err.message : "Unable to create community.");
+            setError(friendlyError(err, "Unable to create community."));
         } finally {
             setSubmitting(false);
         }

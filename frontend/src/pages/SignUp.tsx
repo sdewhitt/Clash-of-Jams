@@ -2,9 +2,25 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router'
 
-import { USERNAME_PATTERN, authErrorMessage, signUp } from '@/lib/auth/account'
+import { authErrorMessage, signUp } from '@/lib/auth/account'
 import { isProfaneUsername } from '@/lib/auth/profanity'
+import { USERNAME_HINT, USERNAME_MESSAGES, usernameProblem } from '@/lib/auth/username'
 import { useAuth } from '@/lib/auth/useAuth'
+
+export const EMAIL_REQUIRED = 'Enter your email address.'
+export const PASSWORD_TOO_SHORT = 'Passwords must be at least 6 characters.'
+
+/**
+ * The first rule the form breaks, as a message (user story #86). The form is noValidate,
+ * so the browser's own tooltips never replace these; profanity gets its own dialog.
+ */
+function formProblem(username: string, email: string, password: string): string | null {
+  const problem = usernameProblem(username)
+  if (problem && problem !== USERNAME_MESSAGES.profanity) return problem
+  if (!email.trim()) return EMAIL_REQUIRED
+  if (password.length < 6) return PASSWORD_TOO_SHORT
+  return null
+}
 
 const FIELD_CLASS =
   'rounded-lg border border-base-middle bg-base-middle px-3 py-2 text-ink placeholder:text-faint'
@@ -26,6 +42,11 @@ export function SignUp() {
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setError(null)
+    const problem = formProblem(username, email, password)
+    if (problem) {
+      setError(problem)
+      return
+    }
     // Caught here so the warning is a dialog; signUp checks again in case this page is bypassed.
     if (isProfaneUsername(username)) {
       setFlaggedUsername(username)
@@ -47,23 +68,21 @@ export function SignUp() {
       <div className="w-full max-w-sm">
         <h1 className="mb-8 text-2xl font-semibold tracking-tight">Create your account</h1>
 
-        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+        <form noValidate onSubmit={handleSubmit} className="flex flex-col gap-4">
           <label className="flex flex-col gap-1.5 text-sm">
             <span className="text-muted">Username</span>
             <input
               type="text"
               name="username"
               required
-              minLength={3}
-              maxLength={20}
-              pattern={USERNAME_PATTERN.source.slice(1, -1)}
+              aria-describedby="username-hint"
               autoComplete="username"
               value={username}
               onChange={(event) => setUsername(event.target.value)}
               className={FIELD_CLASS}
             />
-            <span className="text-xs text-faint">
-              3-20 characters: letters, numbers and underscores. This is permanent for now.
+            <span id="username-hint" className="text-xs text-faint">
+              {USERNAME_HINT} This is permanent for now.
             </span>
           </label>
 
@@ -94,7 +113,11 @@ export function SignUp() {
             />
           </label>
 
-          {error && <p className="text-sm text-accent-middle">{error}</p>}
+          {error && (
+            <p role="alert" className="text-sm text-accent-middle">
+              {error}
+            </p>
+          )}
 
           <button
             type="submit"
@@ -123,7 +146,8 @@ export function SignUp() {
           </button>
         </form>
 
-        <div className={`
+        <div
+          className={`
           bg-linear-to-b
           from-accent-start
           via-accent-middle
@@ -134,13 +158,11 @@ export function SignUp() {
           mx-2
           px-4
           py-2
-        `}>
+        `}
+        >
           <p className=" text-sm">
             Already have an account?{' '}
-            <Link 
-              to="/login" 
-              className="underline-offset-4 hover:underline"
-            >
+            <Link to="/login" className="underline-offset-4 hover:underline">
               Sign in
             </Link>
           </p>

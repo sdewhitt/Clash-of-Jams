@@ -10,6 +10,7 @@ from copy import deepcopy
 from typing import Any
 from uuid import uuid4
 
+from google.cloud.firestore_v1.transforms import ArrayRemove, ArrayUnion, Increment
 from google.cloud.firestore_v1.base_query import FieldFilter, Or
 
 _OPS = {
@@ -30,6 +31,9 @@ class FakeFirestore:
     def collection(self, name: str) -> "FakeCollection":
         return FakeCollection(self, name)
 
+    def collection_group(self, name):
+        return FakeQuery(self, f"**/{name}")
+
     def get_all(self, refs, field_paths=None, transaction=None) -> list["FakeSnapshot"]:
         return [ref.get() for ref in refs]
 
@@ -45,6 +49,9 @@ class FakeFirestore:
 
     def paths(self, collection: str) -> list[str]:
         """Paths of the documents directly inside `collection`."""
+        if collection.startswith("**/"):
+            name = collection.split("/")[1]
+            return [p for p in self.docs if p.split("/")[-2] == name]
         prefix = f"{collection}/"
         return [p for p in self.docs if p.startswith(prefix) and "/" not in p[len(prefix):]]
 
@@ -71,6 +78,10 @@ class FakeDocRef:
         self.db = db
         self.path = path
         self.id = path.rsplit("/", 1)[-1]
+
+    @property
+    def parent(self):
+        return FakeCollection(self.db, self.path.rsplit("/", 1)[0])
 
     def get(self, field_paths=None, transaction=None) -> FakeSnapshot:
         return FakeSnapshot(self, self.db.data(self.path))
@@ -110,7 +121,7 @@ class FakeQuery:
     def limit(self, count: int) -> "FakeQuery":
         return self._with(limit=count)
 
-    def stream(self):
+    def stream(self, transaction=None):
         snaps = [FakeDocRef(self.db, p).get() for p in self.db.paths(self.path)]
         snaps = [s for s in snaps if all(_matches(s.to_dict(), f) for f in self._filters)]
         for field, direction in reversed(self._order):
@@ -125,6 +136,10 @@ class FakeCollection(FakeQuery):
     def __init__(self, db: FakeFirestore, path: str) -> None:
         super().__init__(db, path)
 
+    @property
+    def parent(self):
+        return FakeDocRef(self.db, self.path.rsplit("/", 1)[0])
+
     def document(self, doc_id: str | None = None) -> FakeDocRef:
         # Like Firestore, no id means a fresh random one.
         return FakeDocRef(self.db, f"{self.path}/{doc_id or uuid4().hex[:20]}")
@@ -136,8 +151,24 @@ class FakeTransaction:
     def set(self, ref: FakeDocRef, data: dict) -> None:
         ref.set(data)
 
+    def create(self, ref: FakeDocRef, data: dict) -> None:
+        assert not ref.get().exists
+        ref.set(data)
+
+    def delete(self, ref: FakeDocRef) -> None:
+        ref.delete()
+
     def update(self, ref: FakeDocRef, data: dict) -> None:
-        ref.update(data)
+        current = ref.get().to_dict()
+        changes = dict(data)
+        for field, value in data.items():
+            if isinstance(value, ArrayUnion):
+                changes[field] = list(dict.fromkeys([*current.get(field, []), *value.values]))
+            elif isinstance(value, ArrayRemove):
+                changes[field] = [item for item in current.get(field, []) if item not in value.values]
+            elif isinstance(value, Increment):
+                changes[field] = current.get(field, 0) + value.value
+        ref.update(changes)
 
 
 def _matches(data: dict, condition) -> bool:

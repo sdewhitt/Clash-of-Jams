@@ -2,14 +2,13 @@
 
 from datetime import UTC, datetime, timedelta
 from math import isfinite
-
 from secrets import choice
 from uuid import uuid4
 
-from firebase_admin import firestore
 from google.cloud.firestore_v1.base_query import FieldFilter
 
 from algs.matchmaking import MatchDecision, MatchmakingPolicy, QueuePlayer, ScenarioCandidate
+from app.firebase import transactional
 from app.schemas import Instrument, SkillRating
 from app.services.matchmaking_models import LobbyPlayer, MatchedLobby
 
@@ -364,7 +363,7 @@ class FirestoreMatchmakingStore:
         match_ref = self.db.collection("matches").document(match_id)
         scenario_ref = self.db.collection("scenarios").document(decision.scenario.id)
 
-        @firestore.transactional
+        @transactional
         def commit(transaction):
             claims = [ref.get(transaction=transaction) for ref in reservations]
             for claim in claims:
@@ -481,7 +480,7 @@ class FirestoreMatchmakingStore:
         """A stale page cannot cancel a newer queue/lobby belonging to the same user."""
         reservation_ref = self.db.collection(RESERVATIONS).document(uid)
 
-        @firestore.transactional
+        @transactional
         def commit(transaction):
             reservation = reservation_ref.get(transaction=transaction)
             if not reservation.exists or reservation.to_dict().get("queueId") != ticket:
@@ -548,7 +547,7 @@ class FirestoreMatchmakingStore:
 
         now = datetime.now(UTC)
 
-        @firestore.transactional
+        @transactional
         def commit(transaction):
 
             # Read all documents before performing any writes.
@@ -857,7 +856,7 @@ class FirestoreMatchmakingStore:
             self.db.collection("userStatus").document(to_uid)
         )
 
-        @firestore.transactional
+        @transactional
         def commit(transaction):
             # ---------------------------------------------------------
             # READ PHASE: Every Firestore read must happen before writes.
@@ -1202,7 +1201,7 @@ class FirestoreMatchmakingStore:
 
         now = datetime.now(UTC)
 
-        @firestore.transactional
+        @transactional
         def decline_transaction(transaction):
             current_snapshot = invitation_ref.get(
                 transaction=transaction
@@ -1315,7 +1314,7 @@ class FirestoreMatchmakingStore:
                 else None
             )
 
-            @firestore.transactional
+            @transactional
             def expire_transaction(transaction):
                 # Read phase
                 current_snapshot = invitation_ref.get(
@@ -1392,7 +1391,7 @@ class FirestoreMatchmakingStore:
 
         now = datetime.now(UTC)
 
-        @firestore.transactional
+        @transactional
         def cancel_transaction(transaction):
 
             # ---------------------------------------------------------

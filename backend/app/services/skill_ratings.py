@@ -15,6 +15,7 @@ from algs.elo import (
     rating_tier,
     updated_elos,
 )
+from app.firebase import transactional
 from app.schemas import ApiModel, Instrument, RankTier, SkillRating
 
 
@@ -148,7 +149,7 @@ def finalize_match(db, result: FinalMatchResult) -> tuple[RatingEvent, RatingEve
         match_ref.collection("participants").document(uid) for uid in result.participant_uids
     ]
 
-    @firestore.transactional
+    @transactional
     def commit(transaction):
         match = match_ref.get(transaction=transaction)
         if not match.exists:

@@ -19,6 +19,7 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
     "pytest>=8.4",
+    "pytest-cov>=7.0",
     "httpx2>=0.28",
     "ruff>=0.16",
 ]
@@ -38,3 +39,20 @@ select = ["E", "F", "I", "UP", "B"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+# `pytest --cov` measures app/ and algs/ with branch coverage. See README "Coverage".
+[tool.coverage.run]
+source = ["app", "algs"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_empty = true
+precision = 1
+exclude_also = [
+    "if TYPE_CHECKING:",
+    "if __name__ == .__main__.:",
+]
+
+[tool.coverage.html]
+directory = "htmlcov"

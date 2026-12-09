@@ -9,6 +9,7 @@ import { fireEvent, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { RESTRICTED_NOTICE } from '@/lib/admin'
 import { EDITOR_LIMITS, addNote } from '@/lib/chart/edits'
 import {
   deleteScenario,
@@ -21,7 +22,11 @@ import { emptyChart } from '@/lib/schema/collections'
 import type { Scenario, ScenarioVersion } from '@/lib/schema/types'
 import { ScenarioEditor } from '@/pages/ScenarioEditor'
 import { EditorPanel } from '@/pages/scenario_editor/EditorPanel'
-import { draftFromDocuments, withOpeningTempo } from '@/pages/scenario_editor/draft'
+import {
+  VISIBILITY_LABELS,
+  draftFromDocuments,
+  withOpeningTempo,
+} from '@/pages/scenario_editor/draft'
 import { LocationProbe, renderAtRoute, SIGNED_OUT, signedIn } from '@/test/render'
 
 vi.mock('@/lib/scenarios/store', () => ({
@@ -76,13 +81,13 @@ function savedDocuments() {
   return { scenario, version }
 }
 
-function renderEditor(route = '/scenario_editor') {
+function renderEditor(route = '/scenario_editor', auth = signedIn()) {
   return renderAtRoute(
     <>
       <ScenarioEditor />
       <LocationProbe />
     </>,
-    { path: '/scenario_editor', route, auth: signedIn() },
+    { path: '/scenario_editor', route, auth },
   )
 }
 
@@ -271,6 +276,39 @@ describe('sheet music view', () => {
     await userEvent.selectOptions(screen.getByLabelText('Key signature'), '-2')
 
     expect(screen.getByRole('button', { name: /^Tempo/ })).toHaveTextContent('B♭')
+  })
+})
+
+describe('a restricted account (user story #3)', () => {
+  it('can save scenarios but not publish them', async () => {
+    renderEditor('/scenario_editor', signedIn({ isSocialRestricted: true }))
+    await userEvent.click(screen.getByRole('button', { name: 'Details' }))
+
+    const visibility = screen.getByLabelText('Visibility')
+    expect(screen.getByRole('option', { name: VISIBILITY_LABELS.public })).toBeDisabled()
+    expect(screen.getByRole('option', { name: VISIBILITY_LABELS.unlisted })).toBeEnabled()
+    expect(visibility).toHaveAccessibleDescription(
+      'Your account is restricted, so you can’t publish scenarios right now.',
+    )
+  })
+
+  it('explains how to save a scenario that is already public', async () => {
+    vi.mocked(loadScenario).mockResolvedValue(savedDocuments())
+    renderEditor('/scenario_editor?tab=new&scenario=abc', signedIn({ isSocialRestricted: true }))
+    await screen.findByLabelText('Title')
+    await userEvent.click(screen.getByRole('button', { name: 'Details' }))
+
+    expect(screen.getByLabelText('Visibility')).toHaveAccessibleDescription(
+      `${RESTRICTED_NOTICE} Make this scenario private or unlisted to save it.`,
+    )
+  })
+
+  it('shows no notice to everyone else', async () => {
+    renderEditor()
+    await userEvent.click(screen.getByRole('button', { name: 'Details' }))
+
+    expect(screen.getByRole('option', { name: VISIBILITY_LABELS.public })).toBeEnabled()
+    expect(screen.getByLabelText('Visibility')).not.toHaveAccessibleDescription()
   })
 })
 

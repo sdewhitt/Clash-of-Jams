@@ -7,6 +7,7 @@
 import type { User } from 'firebase/auth'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { USERNAME_MESSAGES } from '@/lib/auth/username'
 import { INSTRUMENTS } from '@/lib/schema/types'
 
 const store = new Map<string, Record<string, unknown>>()
@@ -94,6 +95,10 @@ describe('signInWithGoogle', () => {
   it.each([
     ['auth/invalid-credential', 'Incorrect email or password.'],
     ['auth/popup-closed-by-user', 'The sign-in window was closed before finishing.'],
+    [
+      'auth/user-disabled',
+      'This account has been banned for breaking the community rules. Contact an admin if you think this is a mistake.',
+    ],
   ])('rejects a failed %s credential without writing an entry', async (code, message) => {
     const failure = Object.assign(new Error(code), { code })
     vi.mocked(signInWithPopup).mockRejectedValue(failure)
@@ -197,16 +202,20 @@ describe('signUp', () => {
     },
   )
 
-  it('still applies the length and character rules', async () => {
-    await expect(signUp({ ...args, username: 'ab' })).rejects.toThrow(/3-20 characters/)
-    await expect(signUp({ ...args, username: 'has space' })).rejects.toThrow(/3-20 characters/)
+  it('still applies the length and character rules, each with its own message (#86)', async () => {
+    await expect(signUp({ ...args, username: 'ab' })).rejects.toThrow(USERNAME_MESSAGES.length)
+    await expect(signUp({ ...args, username: 'has space' })).rejects.toThrow(
+      USERNAME_MESSAGES.characters,
+    )
     expect(createUserWithEmailAndPassword).not.toHaveBeenCalled()
   })
 
   it('still rejects a clean username that is taken', async () => {
     store.set('usernames/classic_rock', { uid: 'someone-else' })
 
-    await expect(signUp({ ...args, username: 'Classic_Rock' })).rejects.toThrow(/taken/)
+    await expect(signUp({ ...args, username: 'Classic_Rock' })).rejects.toThrow(
+      USERNAME_MESSAGES.taken,
+    )
     expect(createUserWithEmailAndPassword).not.toHaveBeenCalled()
   })
 })

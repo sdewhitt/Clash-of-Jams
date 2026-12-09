@@ -32,6 +32,8 @@ import { PublicProfile } from '@/pages/user-profiles/PublicProfile'
 import { InvitationMatchWaiting } from '@/pages/InvitationMatchWaiting'
 import { UserCommunity } from '@/pages/Community'
 import { Notifications } from '@/pages/Notifications'
+import { AdminDashboard } from '@/pages/AdminDashboard'
+import { RequireAdmin } from '@/components/RequireAdmin'
 
 /** Everything behind RequireAuth; /login and /signup are the only public routes. */
 const PROTECTED_ROUTES = [
@@ -64,7 +66,15 @@ const PROTECTED_ROUTES = [
   { path: '/leaderboards', element: <EloLeaderboard /> },
   { path: '/recent_matches', element: <RatingHistory /> },
   { path: '/ratings', element: <Navigate to="/recent_matches" replace /> },
-  { path: '/notifications', element: <Notifications />}
+  { path: '/notifications', element: <Notifications />},
+  {
+    path: '/admin',
+    element: (
+      <RequireAdmin>
+        <AdminDashboard />
+      </RequireAdmin>
+    ),
+  },
 ]
 
 /** The route table, separate from the router so tests can mount it in a MemoryRouter. */

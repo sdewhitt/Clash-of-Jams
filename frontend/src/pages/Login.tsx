@@ -5,7 +5,9 @@ import { Link, useLocation, useNavigate } from 'react-router'
 import { authErrorMessage, sendResetEmail, signIn, signInWithGoogle } from '@/lib/auth/account'
 import { useTheme, type Theme } from '@/context/ThemeContext'
 import { useAuth } from '@/lib/auth/useAuth'
-import { getUserSettings, } from "@/lib/profile/userSettings";
+import { getUserSettings } from '@/lib/profile/userSettings'
+
+export const SIGN_IN_FIELDS_REQUIRED = 'Enter your email and password.'
 
 export function Login() {
   const navigate = useNavigate()
@@ -18,7 +20,7 @@ export function Login() {
   const [notice, setNotice] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
-  const {setTheme} = useTheme()
+  const { setTheme } = useTheme()
 
   // Where RequireAuth bounced the user from, if anywhere.
   const navigation = location.state as { from?: string; purgeAt?: string } | null
@@ -28,58 +30,62 @@ export function Login() {
     : null
 
   useEffect(() => {
-    if (loading || !user) { 
-      return 
-    } 
-    
-    let cancelled = false 
-    
+    if (loading || !user) {
+      return
+    }
+
+    let cancelled = false
+
     async function initializeUser() {
       try {
         if (!user) {
-            return;
+          return
         }
-        const settings = await getUserSettings(user.uid);
-        if (cancelled) { 
-          return;
+        const settings = await getUserSettings(user.uid)
+        if (cancelled) {
+          return
         }
-        
-        const theme: Theme = settings?.theme as Theme ?? "default";
-        setTheme(theme);
 
-        navigate(from, { replace: true });
-      } catch (error) { 
-        console.error('Failed to load user settings:', error);
-        
+        const theme: Theme = (settings?.theme as Theme) ?? 'default'
+        setTheme(theme)
+
+        navigate(from, { replace: true })
+      } catch (error) {
+        console.error('Failed to load user settings:', error)
+
         if (!cancelled) {
-          setTheme('default');
-          navigate(from, { replace: true }); 
-        } 
-      } 
-    } 
-    
-    initializeUser();
-    
-    return () => { 
-      cancelled = true 
-    } 
+          setTheme('default')
+          navigate(from, { replace: true })
+        }
+      }
+    }
+
+    initializeUser()
+
+    return () => {
+      cancelled = true
+    }
   }, [user, loading, from, navigate, setTheme])
 
-  if (loading) { 
-    return ( 
-        <main className="h-screen flex items-center justify-center"> 
-            <div className="flex flex-col items-center gap-4"> 
-            <div className="h-12 w-12 rounded-full border-4 border-accent-start border-t-transparent animate-spin" /> 
-                <p className="text-xl font-semibold text-ink"> Loading profile... </p> 
-            </div> 
-        </main> 
-    ); 
+  if (loading) {
+    return (
+      <main className="h-screen flex items-center justify-center">
+        <div className="flex flex-col items-center gap-4">
+          <div className="h-12 w-12 rounded-full border-4 border-accent-start border-t-transparent animate-spin" />
+          <p className="text-xl font-semibold text-ink"> Loading profile... </p>
+        </div>
+      </main>
+    )
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setError(null)
     setNotice(null)
+    if (!email.trim() || !password) {
+      setError(SIGN_IN_FIELDS_REQUIRED)
+      return
+    }
     setBusy(true)
     try {
       await signIn(email, password)
@@ -119,16 +125,15 @@ export function Login() {
     }
   }
 
-  if (user) { 
-    return ( 
+  if (user) {
+    return (
       <main className="h-screen flex items-center justify-center">
-        <div className="flex flex-col items-center gap-4"> 
-          <div className="h-12 w-12 rounded-full border-4 border-accent-start border-t-transparent animate-spin" /> 
-          <p className="text-xl font-semibold text-ink"> Loading profile... </p> 
+        <div className="flex flex-col items-center gap-4">
+          <div className="h-12 w-12 rounded-full border-4 border-accent-start border-t-transparent animate-spin" />
+          <p className="text-xl font-semibold text-ink"> Loading profile... </p>
         </div>
-      </main> 
-    ) 
-
+      </main>
+    )
   }
 
   return (
@@ -136,7 +141,7 @@ export function Login() {
       <div className="w-full max-w-sm">
         <h1 className="mb-8 text-2xl font-semibold tracking-tight">Clash of Jams</h1>
 
-        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+        <form noValidate onSubmit={handleSubmit} className="flex flex-col gap-4">
           <label className="flex flex-col gap-1.5 text-sm">
             <span className="text-muted">Email</span>
             <input
@@ -163,9 +168,17 @@ export function Login() {
             />
           </label>
 
-          {error && <p className="text-sm text-accent-middle">{error}</p>}
+          {error && (
+            <p role="alert" className="text-sm text-accent-middle">
+              {error}
+            </p>
+          )}
           {deletionNotice && <p role="status">{deletionNotice}</p>}
-            {notice && <p className="text-sm text-muted">{notice}</p>}
+          {notice && (
+            <p role="status" className="text-sm text-muted">
+              {notice}
+            </p>
+          )}
 
           <button
             type="submit"

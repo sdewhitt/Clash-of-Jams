@@ -215,6 +215,7 @@ export interface UserStatus {
 
 /** notifications/{notificationId} — tracking online presence of users within firestore. **/
 export interface AppNotification {
+  communityName?: string
   id?: string
   notifiedUid: string
   notifierUid: string
@@ -603,6 +604,9 @@ export interface FriendRequest {
 
 /** communities/{communityId} */
 export interface Community {
+  membersCanInviteNewMembers?: boolean
+  moderatorsCanBanMembers?: boolean
+  membersCanEditPlaylists?: boolean
   id: string
   name: string
   communityIcon: string
@@ -642,7 +646,8 @@ export interface CommunityRequest {
 /** playlists/{playlistId} — written only by the backend's /playlists routes. */
 export interface Playlist {
   id: string
-  ownerUid: string
+  ownerUid: string | null
+  communityId?: string | null
   name: string
   description: string
   /** Shared: anyone signed in can open it, only the owner can change it. */
@@ -689,7 +694,14 @@ export interface ModerationAction {
   reportId: string | null
   targetType: ModerationTargetType
   targetId: string
-  action: 'warn' | 'restrict_social' | 'ban' | 'unpublish' | 'dismiss'
+  action:
+    | 'warn'
+    | 'restrict_social'
+    | 'unrestrict_social'
+    | 'ban'
+    | 'unban'
+    | 'unpublish'
+    | 'dismiss'
   notes: string
   createdAt: Timestamp
 }

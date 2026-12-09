@@ -1,4 +1,6 @@
 
+import { RESTRICTED_NOTICE, isSocialRestricted } from "@/lib/admin";
+import { useAuth } from "@/lib/auth/useAuth";
 import { useEffect, useState } from "react";
 import type { AppNotification } from "@/lib/schema/types";
 import { acceptCommunityRequest, checkCommunityRequest, declineCommunityRequest, } from "@/lib/communities/communityRequests";
@@ -6,6 +8,7 @@ import { deleteNotification, markNotificationRead } from "@/lib/notifications/re
 import { getFriendName } from "@/lib/friendship/friendRequests";
 import { useNavigate } from "react-router";
 import { Trash } from "lucide-react";
+import { friendlyError } from "@/lib/errors";
 
 interface CommunityRequestNotificationProps {
     activeUid: string;
@@ -13,6 +16,8 @@ interface CommunityRequestNotificationProps {
 }
 
 export function CommunityRequestNotification({activeUid, notification,}: CommunityRequestNotificationProps) {
+    // Story #3: say why instead of letting firestore.rules refuse the write.
+    const restricted = isSocialRestricted(useAuth().profile);
     const navigate = useNavigate();
 
     const [senderName, setSenderName] = useState<string | null>(null);
@@ -20,10 +25,8 @@ export function CommunityRequestNotification({activeUid, notification,}: Communi
     const [processing, setProcessing] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
-    const isInvitation = notification.notificationType  === "community_invitation_request_sent";
 
-    const memberUid = isInvitation ? notification.notifierUid : notification.notifiedUid;
-    const outsiderUid = isInvitation ? notification.notifiedUid : notification.notifierUid;
+    const outsiderUid = notification.notifiedUid;
 
     const communityId = notification.requestId.slice(0, -(outsiderUid.length + 1));
 
@@ -49,10 +52,10 @@ export function CommunityRequestNotification({activeUid, notification,}: Communi
                     setRequestActive(activeRequest);
                 }
             } catch (err) {
-                console.error("Failed to load friends:", err);
+                console.error("Failed to load community request:", err);
 
                 if (!cancelled) {
-                    setError("Unable to load friends. Please try again.");
+                    setError("Unable to load community request. Please try again.");
                     setRequestActive(false);
                 }
             } finally {
@@ -108,15 +111,16 @@ export function CommunityRequestNotification({activeUid, notification,}: Communi
             setProcessing(true);
             setError(null);
 
-            await acceptCommunityRequest(communityId, activeUid, memberUid, outsiderUid);
+            // Accepting an invitation is joining; accepting a knock is the owner's call.
+            if (restricted && activeUid === outsiderUid) throw new Error(RESTRICTED_NOTICE);
+            await acceptCommunityRequest(communityId, activeUid);
+
             await deleteNotification(notification.id ?? "");
         } catch (err) {
             console.error("Failed to accept community request:", err);
 
             setError(
-                err instanceof Error
-                    ? err.message
-                    : "Unable to accept community request."
+                friendlyError(err, "Unable to accept community request.")
             );
         } finally {
             setProcessing(false);
@@ -130,15 +134,13 @@ export function CommunityRequestNotification({activeUid, notification,}: Communi
             setProcessing(true);
             setError(null);
 
-            await declineCommunityRequest(communityId, activeUid, memberUid, outsiderUid);
+            await declineCommunityRequest(communityId, activeUid);
             await deleteNotification(notification.id ?? "");
         } catch (err) {
             console.error("Failed to decline community request:", err);
 
             setError(
-                err instanceof Error
-                    ? err.message
-                    : "Unable to decline community request."
+                friendlyError(err, "Unable to decline community request.")
             );
         } finally {
             setProcessing(false);

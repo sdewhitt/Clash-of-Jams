@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react"
 
+import { friendlyError } from "@/lib/errors"
 import { ApiError } from "@/lib/api"
 import { addToPlaylist, createPlaylist, fetchMyPlaylists, type Playlist } from "@/lib/playlists"
 
@@ -29,7 +30,7 @@ export function AddToPlaylist({ scenarioId }: AddToPlaylistProps) {
         setOpen(true)
         setMessage(null)
         try {
-            setPlaylists(await fetchMyPlaylists())
+            setPlaylists((await fetchMyPlaylists()).filter(p => !p.communityId || p.canEdit))
         } catch (err) {
             console.error(err)
             setMessage("Couldn't load your playlists.")
@@ -67,7 +68,7 @@ export function AddToPlaylist({ scenarioId }: AddToPlaylistProps) {
             setMessage(`Added to ${created.name}.`)
         } catch (err) {
             console.error(err)
-            setMessage(err instanceof ApiError && err.status === 422 ? "That name won't work." : "Couldn't create it.")
+            setMessage(friendlyError(err, "Couldn't create it."))
         } finally {
             setBusy(false)
         }

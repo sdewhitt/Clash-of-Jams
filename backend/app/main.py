@@ -14,6 +14,7 @@ import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.concurrency import run_in_threadpool
 
@@ -23,6 +24,7 @@ from app.config import get_settings
 from app.firebase import get_firestore_client
 from app.routers import (
     account,
+    admin,
     health,
     history,
     imports,
@@ -30,7 +32,9 @@ from app.routers import (
     matchmaking,
     multiplayer,
     playlists,
+    communities,
     ratings,
+    reports,
     runs,
     scenario_difficulty,
     scenarios,
@@ -42,6 +46,7 @@ from app.services.matchmaking_store import FirestoreMatchmakingStore
 from app.services.multiplayer import SessionService
 from app.services.multiplayer_store import FirestoreSessionStore
 from app.services.multiplayer_transport import SessionHub
+from app.validation import validation_error_handler
 
 
 def create_app() -> FastAPI:
@@ -147,6 +152,8 @@ def create_app() -> FastAPI:
     app.state.sessions = sessions
     app.state.session_hub = hub
 
+    app.add_exception_handler(RequestValidationError, validation_error_handler)
+
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
@@ -168,6 +175,9 @@ def create_app() -> FastAPI:
     app.include_router(history.router, prefix=settings.api_prefix)
     app.include_router(playlists.router, prefix=settings.api_prefix)
     app.include_router(imports.router, prefix=settings.api_prefix)
+    app.include_router(communities.router, prefix=settings.api_prefix)
+    app.include_router(reports.router, prefix=settings.api_prefix)
+    app.include_router(admin.router, prefix=settings.api_prefix)
     
     return app
 

@@ -12,6 +12,11 @@ import { auth } from '@/lib/firebase'
 const BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '').trim().replace(/\/+$/, '')
 const API_PREFIX = '/api/v1'
 
+export const SERVER_UNAVAILABLE = 'The server is unavailable. Please try again.'
+export const INVALID_REQUEST =
+  "Some of the information you sent isn't valid. Check it and try again."
+export const REQUEST_FAILED = 'Something went wrong. Please try again.'
+
 export class ApiError extends Error {
   status: number
 
@@ -44,14 +49,17 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
   }
 
   if (!response.ok) {
-    // FastAPI puts the reason in `detail`; fall back to the status text.
+    // FastAPI puts the reason in `detail`, and backend/app/validation.py makes even a
+    // rejected form's 422 a sentence (story #86). Anything else gets a general message.
     const body = await response.json().catch(() => null)
     const detail =
       body && typeof body.detail === 'string'
         ? body.detail
         : response.status >= 500
-          ? 'The server is unavailable. Please try again.'
-          : response.statusText
+          ? SERVER_UNAVAILABLE
+          : response.status === 422
+            ? INVALID_REQUEST
+            : response.statusText || REQUEST_FAILED
     throw new ApiError(response.status, detail)
   }
 

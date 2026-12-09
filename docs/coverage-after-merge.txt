@@ -1,0 +1,74 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.5, pytest-9.1.1, pluggy-1.6.0
+rootdir: /Users/michaelw/Clash-of-Jams/backend
+configfile: pyproject.toml
+testpaths: tests
+plugins: cov-7.1.0, anyio-4.15.1
+collected 315 items
+
+tests/test_api.py .......                                                [  2%]
+tests/test_auth.py ........................                              [  9%]
+tests/test_difficulty.py .............................                   [ 19%]
+tests/test_difficulty_api.py ..                                          [ 19%]
+tests/test_difficulty_emulator.py ........                               [ 22%]
+tests/test_elo.py ...................................                    [ 33%]
+tests/test_elo_simulation.py ....                                        [ 34%]
+tests/test_history.py ...........................                        [ 43%]
+tests/test_leaderboards.py ...........                                   [ 46%]
+tests/test_matchmaking.py ......................                         [ 53%]
+tests/test_matchmaking_emulator.py ..................                    [ 59%]
+tests/test_matchmaking_policy.py .......................                 [ 66%]
+tests/test_multiplayer.py .................                              [ 72%]
+tests/test_multiplayer_emulator.py ....                                  [ 73%]
+tests/test_multiplayer_transport.py ........                             [ 75%]
+tests/test_playlists.py ...............................                  [ 85%]
+tests/test_ratings.py ................                                   [ 90%]
+tests/test_runs.py ..............                                        [ 95%]
+tests/test_scenario_search.py ...                                        [ 96%]
+tests/test_skill_ratings_emulator.py ............                        [100%]
+
+================================ tests coverage ================================
+_______________ coverage: platform darwin, python 3.13.5-final-0 _______________
+
+Name                                    Stmts   Miss Branch BrPart  Cover   Missing
+-----------------------------------------------------------------------------------
+algs/difficulty.py                        111      0     20      0 100.0%
+algs/difficulty_fixtures.py                13      0      6      0 100.0%
+algs/elo.py                                33      0      8      0 100.0%
+algs/matchmaking.py                       108      2     30      2  97.1%   48, 68
+algs/simulation.py                         53      2     20      2  94.5%   16, 25
+app/__init__.py                             1      0      0      0 100.0%
+app/config.py                              25      0      0      0 100.0%
+app/dependencies.py                        49      0     10      0 100.0%
+app/firebase.py                            16      0      4      1  95.0%   17->25
+app/main.py                                90     11      4      2  86.2%   72-73, 84, 90, 104-106, 113-116
+app/routers/account.py                     29      6      4      1  72.7%   26-27, 31-32, 41-42
+app/routers/health.py                       8      0      0      0 100.0%
+app/routers/history.py                    143     58     48      0  56.0%   33-114, 152-191
+app/routers/leaderboards.py               139     46     60      1  63.3%   201-311, 321
+app/routers/matchmaking.py                 61     14      4      1  73.8%   38, 65, 78-88, 100-109, 123-140, 153-159, 172-178
+app/routers/multiplayer.py                187     41     38      9  76.9%   36, 41, 48-49, 55, 72-75, 108-109, 144-146, 155, 161-162, 168-173, 181-182, 194, 197, 211, 220-222, 229, 239, 258, 261-267, 277-278
+app/routers/playlists.py                   91      1     18      2  97.2%   86, 93->96
+app/routers/ratings.py                     70      0     22      1  98.9%   126->125
+app/routers/runs.py                        85      5     34      7  89.9%   52, 75, 79, 82, 87, 116->122, 118->122
+app/routers/scenario_difficulty.py         30      0      0      0 100.0%
+app/routers/scenarios.py                   59      4      6      1  92.3%   112, 117-122, 140
+app/routers/skill_ratings.py               18      0      2      0 100.0%
+app/schemas.py                            215      1      2      1  99.1%   130
+app/services/account_deletion.py          201    173     82      0   9.9%   36-79, 83-110, 114, 120-123, 127-172, 176-190, 194-212, 216-258, 262-288
+app/services/matchmaking.py               123     11     38      2  89.4%   104, 157-161, 175, 192, 209, 222, 233
+app/services/matchmaking_models.py         49      0      0      0 100.0%
+app/services/matchmaking_store.py         576    393    282     18  28.6%   54, 64, 65->61, 75, 80-135, 147-161, 164-188, 194-202, 216, 220, 229-230, 234, 237, 248->240, 297, 320, 377->370, 386, 401, 493, 496, 506->505, 514-743, 749-1153, 1161-1277, 1294-1373, 1385-1513
+app/services/multiplayer.py               288     18     94     13  90.8%   122, 173, 179->181, 188, 200-206, 216, 224, 227, 242, 248, 254, 269, 275->280, 277
+app/services/multiplayer_models.py         61      0      0      0 100.0%
+app/services/multiplayer_store.py          77      5     36      8  88.5%   19, 27->24, 29->24, 51, 56, 65, 74, 109->exit
+app/services/multiplayer_transport.py      75      8     10      1  87.1%   78-80, 85-87, 97-99, 103->102
+app/services/scenario_difficulty.py       127      3     38      3  96.4%   98, 150, 217
+app/services/skill_ratings.py             165     26     72     11  79.3%   87, 89, 155, 190-207, 215-228, 238, 241->263, 267, 272->279, 288->290, 293-301
+app/services/spectating.py                 63      6     26      7  85.4%   25->20, 39, 76, 78, 81, 88, 90
+-----------------------------------------------------------------------------------
+TOTAL                                    3439    834   1018     94  71.0%
+
+3 empty files skipped.
+Coverage JSON written to file ../docs/coverage-after-merge.json
+============================= 315 passed in 18.02s =============================
