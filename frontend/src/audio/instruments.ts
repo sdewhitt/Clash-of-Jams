@@ -28,6 +28,22 @@ export const PIANO_PROFILE: InstrumentProfile = {
   segmenter: {},
 }
 
+/**
+ * A six-string guitar (user story #53): drop-D low D (MIDI 38, 73 Hz) to the 22nd fret of the
+ * high E string (D6, MIDI 86, 1175 Hz). Tuned against real guitar takes played through an
+ * amplifier into a microphone; see src/audio/guitar.test.ts.
+ */
+export const GUITAR_PROFILE: InstrumentProfile = {
+  label: 'Guitar',
+  lowestMidi: 38,
+  highestMidi: 86,
+  analyzer: {
+    minHz: 70,
+    maxHz: 1250,
+  },
+  segmenter: {},
+}
+
 /** Used for instruments without their own profile yet. */
 export const DEFAULT_PROFILE: InstrumentProfile = {
   label: 'Other',
@@ -39,6 +55,7 @@ export const DEFAULT_PROFILE: InstrumentProfile = {
 
 export function getInstrumentProfile(instrument: Instrument): InstrumentProfile {
   if (instrument === 'piano') return PIANO_PROFILE
+  if (instrument === 'guitar') return GUITAR_PROFILE
   return DEFAULT_PROFILE
 }
 

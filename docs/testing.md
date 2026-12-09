@@ -72,17 +72,17 @@ Rules for the gate:
 | When                                             | Line  | Branch | Tests |
 | ------------------------------------------------ | ----- | ------ | ----- |
 | Baseline (`docs/coverage-baseline-emulator.txt`) | 77.6% | 57.5%  | 315   |
-| After story #85 (`docs/coverage-sprint-85.json`) | 85.7% | 71.7%  | 498   |
+| After story #85 (`docs/coverage-sprint-85.txt`)  | 87.2% | 74.4%  | 536   |
 
 The least-covered files after #85, and the best places to add tests next:
 
 | File                                | Line coverage | Missed lines |
 | ----------------------------------- | ------------- | ------------ |
-| `app/services/matchmaking_store.py` | 29%           | 393          |
-| `app/routers/multiplayer.py`        | 77%           | 41           |
-| `app/services/skill_ratings.py`     | 79%           | 26           |
-| `app/routers/matchmaking.py`        | 73%           | 14           |
-| `app/firebase.py`                   | 57%           | 12           |
+| `app/services/matchmaking_store.py` | 32%           | 393          |
+| `app/routers/multiplayer.py`        | 78%           | 41           |
+| `app/services/skill_ratings.py`     | 84%           | 26           |
+| `app/routers/communities.py`        | 92%           | 21           |
+| `app/services/multiplayer.py`       | 94%           | 18           |
 
 ## Writing backend tests
 

@@ -3,7 +3,13 @@ import { useNavigate } from 'react-router'
 
 import { midiToNoteName, type AudioFrame } from '@/audio/analysis'
 import { listAudioInputs, openAudioInput, type AudioInput } from '@/audio/input'
-import { DEFAULT_PROFILE, getInstrumentProfile, PIANO_PROFILE } from '@/audio/instruments'
+import { GUITAR_ANSWER_KEYS } from '@/audio/guitar-recordings'
+import {
+  DEFAULT_PROFILE,
+  getInstrumentProfile,
+  GUITAR_PROFILE,
+  PIANO_PROFILE,
+} from '@/audio/instruments'
 import { answerKeyFromMidi, answerKeyToMidi, performanceToMidi, type AnswerKey } from '@/audio/midi'
 import {
   listMidiInputs,
@@ -93,13 +99,13 @@ export function AudioLab() {
         </div>
 
         <div className="ml-auto flex items-center gap-3 sm:gap-4 mr-12">
-            <NotificationButton uid={profile?.uid ?? ""}/>
-            <LiveElo />
-            <ProfileButton
+          <NotificationButton uid={profile?.uid ?? ''} />
+          <LiveElo />
+          <ProfileButton
             className="w-36 shrink-0 sm:w-50"
             username={profile?.displayName ?? user?.email ?? '…'}
             userAvatar={profile?.avatarUrl ?? '../../favicon.svg'}
-            />
+          />
         </div>
       </header>
 
@@ -651,12 +657,21 @@ function Stat({ label, value }: { label: string; value: number }) {
   )
 }
 
-const ALL_RECORDINGS: TestRecording[] = [...TEST_RECORDINGS, ...PIANO_RECORDINGS, PIANO_CHORD]
+const ALL_RECORDINGS: TestRecording[] = [
+  ...TEST_RECORDINGS,
+  ...PIANO_RECORDINGS,
+  PIANO_CHORD,
+  ...GUITAR_ANSWER_KEYS,
+]
 
-/** Piano recordings are transcribed with the piano settings, everything else with the defaults. */
+/** Piano and guitar recordings use their instrument's settings, everything else the defaults. */
 function profileFor(rec: TestRecording) {
   const profile =
-    PIANO_RECORDINGS.includes(rec) || rec === PIANO_CHORD ? PIANO_PROFILE : DEFAULT_PROFILE
+    PIANO_RECORDINGS.includes(rec) || rec === PIANO_CHORD
+      ? PIANO_PROFILE
+      : GUITAR_ANSWER_KEYS.includes(rec)
+        ? GUITAR_PROFILE
+        : DEFAULT_PROFILE
   return { analyzer: profile.analyzer, segmenter: profile.segmenter }
 }
 
