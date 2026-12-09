@@ -9,6 +9,11 @@ dependencies = [
     "pydantic>=2.12",
     "pydantic-settings>=2.13",
     "firebase-admin>=7.2",
+    # Sheet music image import (services/omr).
+    "numpy>=2.1",
+    "pillow>=11",
+    "pypdfium2>=4.30",
+    "python-multipart>=0.0.20",
 ]
 
 [project.optional-dependencies]

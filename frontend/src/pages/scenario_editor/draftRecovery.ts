@@ -5,6 +5,7 @@
  * another account on a shared machine. Storage can be full or blocked; recovery
  * is a convenience, so every failure just means there is nothing to recover.
  */
+import { normalizeDraft } from '@/pages/scenario_editor/draft'
 import type { ScenarioDraft } from '@/pages/scenario_editor/draft'
 
 export interface RecoverableDraft {
@@ -24,7 +25,10 @@ export function readRecoverableDraft(
 ): RecoverableDraft | null {
   try {
     const stored = localStorage.getItem(key(uid, scenarioId))
-    return stored ? (JSON.parse(stored) as RecoverableDraft) : null
+    if (!stored) return null
+    const parsed = JSON.parse(stored) as RecoverableDraft
+    // Drafts kept before graphics existed lack those fields.
+    return { ...parsed, draft: normalizeDraft(parsed.draft) }
   } catch {
     return null
   }

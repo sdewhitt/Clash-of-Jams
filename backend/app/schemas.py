@@ -13,7 +13,7 @@ anything.
 
 from datetime import date, datetime
 from enum import StrEnum
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import (
     BaseModel,
@@ -371,6 +371,25 @@ class PlaylistEntry(ApiModel):
 class PlaylistDetail(Playlist):
     """playlist w/ each scenario looked up in play order"""
     entries: list[PlaylistEntry]
+
+class ImportJob(ApiModel):
+    """importJobs/{jobId}: one attempt at importing a file into a scenario draft (story #28)."""
+
+    id: str
+    owner_uid: str
+    source: Literal["midi", "musicxml", "sheet_image"]
+    source_asset_id: str
+    state: Literal["queued", "running", "succeeded", "failed", "cancelled"]
+    scenario_id: str | None = None
+    error: str | None = None
+    created_at: datetime
+    completed_at: datetime | None = None
+    file_name: str = ""
+    attempt: int = 1
+    retry_of: str | None = None
+    progress: float = 0
+    # A sheet_image job's chart, flagged note indices, warnings and page count, once it succeeds.
+    result: dict | None = None
 
 
 class ReportReason(StrEnum):

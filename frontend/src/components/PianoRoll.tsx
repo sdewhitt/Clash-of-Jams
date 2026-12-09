@@ -62,9 +62,17 @@ interface PianoRollProps {
   onChange: (chart: NoteChart) => void
   /** Draws the chart without accepting edits, e.g. while a MIDI take is coming in. */
   readOnly?: boolean
+  /** Note indices to highlight, e.g. ones an image import was unsure of. */
+  flagged?: ReadonlySet<number>
 }
 
-export function PianoRoll({ chart, partId, onChange: commit, readOnly = false }: PianoRollProps) {
+export function PianoRoll({
+  chart,
+  partId,
+  onChange: commit,
+  readOnly = false,
+  flagged,
+}: PianoRollProps) {
   const onChange = (next: NoteChart) => {
     if (!readOnly) commit(next)
   }
@@ -355,20 +363,27 @@ export function PianoRoll({ chart, partId, onChange: commit, readOnly = false }:
               {notes.map((note, index) => {
                 const view = previewOf(note, drag, index)
                 const isSelected = index === selected
+                const isFlagged = flagged?.has(index) ?? false
                 return (
                   <div
                     key={note.index}
+                    data-flagged={isFlagged || undefined}
                     onPointerDown={(event) => handleNotePointerDown(event, index, note, 'move')}
                     onContextMenu={(event) => {
                       event.preventDefault()
                       event.stopPropagation()
                       if (!readOnly) deleteNote(index)
                     }}
-                    title={`${pitchName(view.midiPitch)} at beat ${round(view.startBeat)}`}
+                    title={
+                      `${pitchName(view.midiPitch)} at beat ${round(view.startBeat)}` +
+                      (isFlagged ? ' -- check this note' : '')
+                    }
                     className={`absolute rounded border-2 ${readOnly ? '' : 'cursor-grab'} ${
                       isSelected
                         ? 'border-ink bg-accent-start'
-                        : 'border-accent-end bg-accent-base-middle'
+                        : isFlagged
+                          ? 'border-dashed border-contrast-middle bg-contrast-start'
+                          : 'border-accent-end bg-accent-base-middle'
                     }`}
                     style={{
                       top: (EDITOR_LIMITS.maxPitch - view.midiPitch) * ROW_HEIGHT + 1,

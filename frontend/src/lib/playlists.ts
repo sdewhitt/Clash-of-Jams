@@ -79,6 +79,13 @@ export function removeFromPlaylist(
   )
 }
 
+export function restoreRemovedScenario(playlistId: string, scenarioId: string): Promise<PlaylistDetail> {
+  return apiFetch<PlaylistDetail>(
+    `/playlists/${encodeURIComponent(playlistId)}/scenarios/${encodeURIComponent(scenarioId)}/restore`,
+    { method: 'POST' },
+  )
+}
+
 /** `scenarioIds` must be the playlist's scenarios, rearranged. */
 export function reorderPlaylist(playlistId: string, scenarioIds: string[]): Promise<PlaylistDetail> {
   return apiFetch<PlaylistDetail>(

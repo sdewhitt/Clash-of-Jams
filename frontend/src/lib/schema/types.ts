@@ -64,7 +64,7 @@ export type MediaKind = (typeof MEDIA_KINDS)[number]
 export const IMPORT_SOURCES = ['midi', 'musicxml', 'sheet_image'] as const
 export type ImportSource = (typeof IMPORT_SOURCES)[number]
 
-export const JOB_STATES = ['queued', 'running', 'succeeded', 'failed'] as const
+export const JOB_STATES = ['queued', 'running', 'succeeded', 'failed', 'cancelled'] as const
 export type JobState = (typeof JOB_STATES)[number]
 
 export const REPORT_STATES = ['open', 'reviewing', 'resolved', 'dismissed'] as const
@@ -94,10 +94,10 @@ export type ModerationTargetType = 'user' | 'scenario' | 'recording'
 export type RelationshipStatus = 'friend' | 'friendOfFriend' | 'none'
 
 export type PendingFriendRow = {
-  profile: SearchProfile;
-  initiatorUid: FriendRequest["initiatorUid"];
-  createdAt: FriendRequest["createdAt"];
-};
+  profile: SearchProfile
+  initiatorUid: FriendRequest['initiatorUid']
+  createdAt: FriendRequest['createdAt']
+}
 
 /* ------------------------------------------------------- primary database */
 
@@ -215,6 +215,7 @@ export interface UserStatus {
 
 /** notifications/{notificationId} — tracking online presence of users within firestore. **/
 export interface AppNotification {
+  communityName?: string
   id?: string
   notifiedUid: string
   notifierUid: string
@@ -313,6 +314,47 @@ export interface ScenarioVersionMetadata {
   tags: string[]
 }
 
+/** How the practice view draws the chart: the scrolling note highway, or engraved notation. */
+export const DISPLAY_MODES = ['roll', 'sheet'] as const
+export type DisplayMode = (typeof DISPLAY_MODES)[number]
+
+/** A scenario's custom colors, each a #rrggbb hex. The rest of the palette is derived from them. */
+export interface ScenarioColors {
+  background: string
+  accent: string
+  text: string
+}
+
+/**
+ * The creator's look for a scenario (user stories #31 and #16). Versioned with the chart, so
+ * publishing a new version keeps the theme unless the creator changes it.
+ */
+export interface ScenarioGraphics {
+  /** A scenarios/{scenarioId}/backgrounds document, or null for no background image. */
+  backgroundId: string | null
+  /** Null keeps the player's own app theme. */
+  colors: ScenarioColors | null
+  displayMode: DisplayMode
+}
+
+/**
+ * scenarios/{scenarioId}/backgrounds/{backgroundId} -- one background image, held inline.
+ *
+ * The free tier has no Cloud Storage, so the image is a compressed data URL kept under the
+ * per-document limit. The id is a hash of the image, so versions that keep the same picture
+ * share one document, and the document never changes once written.
+ */
+export interface ScenarioBackground {
+  id: string
+  scenarioId: string
+  ownerUid: string
+  dataUrl: string
+  contentType: string
+  width: number
+  height: number
+  createdAt: Timestamp
+}
+
 export interface ScenarioVersion {
   id: string
   scenarioId: string
@@ -324,6 +366,8 @@ export interface ScenarioVersion {
   mediaAssetIds: string[]
   /** Settings at save time. Absent on versions saved before these were recorded. */
   metadata?: ScenarioVersionMetadata
+  /** The creator's look. Absent on versions saved before graphics existed. */
+  graphics?: ScenarioGraphics
   /** The author's label for this version. The only field an author can change later. */
   name?: string | null
   createdByUid: string
@@ -488,6 +532,25 @@ export interface ScenarioTheme {
   updatedAt: Timestamp
 }
 
+/**
+ * userSettings/{uid}/scenarioOverrides/{scenarioId} -- one player's own look for a scenario.
+ *
+ * Every field is null when it defers to the creator's choice, so resetting is writing nulls
+ * (or deleting the document). Only the owner reads or writes it; the scenario never changes.
+ */
+export interface ScenarioOverride {
+  uid: string
+  scenarioId: string
+  /** False hides the creator's background image. */
+  showBackground: boolean | null
+  /** True plays with the player's app theme instead of the scenario's colors. */
+  ignoreScenarioColors: boolean | null
+  /** The player's own colors, which win over the creator's. */
+  colors: ScenarioColors | null
+  displayMode: DisplayMode | null
+  updatedAt: Timestamp
+}
+
 /** Immutable, server-written instrument rating history, keyed by matchId. */
 export interface RatingEvent {
   matchId: string
@@ -541,6 +604,7 @@ export interface FriendRequest {
 
 /** communities/{communityId} */
 export interface Community {
+  membersCanInviteNewMembers?: boolean
   moderatorsCanBanMembers?: boolean
   membersCanEditPlaylists?: boolean
   id: string
@@ -662,7 +726,7 @@ export interface MatchInvitation {
 
   fromWantsRated?: boolean
 
-  matchOrigin?: "friend" | "community"
+  matchOrigin?: 'friend' | 'community'
   communityId?: string | null
 
   state: InvitationState
@@ -731,6 +795,7 @@ export interface ImportJob {
   id: string
   ownerUid: string
   source: ImportSource
+  /** A MediaAsset id, or '' when the file was sent straight to the parser and never stored. */
   sourceAssetId: string
   state: JobState
   /** Set once the job produces a draft scenario. */
@@ -738,6 +803,26 @@ export interface ImportJob {
   error: string | null
   createdAt: Timestamp
   completedAt: Timestamp | null
+  /** The uploaded file's name, for the progress and error messages. */
+  fileName?: string
+  /** 1 for a first try; a retry is a new job with the next number. */
+  attempt?: number
+  /** The job this one retries, or null. */
+  retryOf?: string | null
+  /** 0-1, written by the worker as pages are processed. */
+  progress?: number
+  /** What a sheet_image job read off the page, once it succeeds. */
+  result?: SheetImportResult | null
+}
+
+/** A sheet_image import's output: a chart for the editor to open as an unsaved draft. */
+export interface SheetImportResult {
+  chart: NoteChart
+  /** Indices into the chart's first part of notes the parser was unsure of. */
+  flaggedNoteIndices: number[]
+  /** Fallbacks taken and anything else worth telling the author. */
+  warnings: string[]
+  pageCount: number
 }
 
 /** _schema/meta — written by the init script so runs are traceable. */
