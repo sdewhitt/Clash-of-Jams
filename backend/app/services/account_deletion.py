@@ -10,9 +10,9 @@ from google.api_core.exceptions import NotFound
 from google.cloud.firestore import ArrayRemove
 from google.cloud.firestore_v1.base_query import FieldFilter
 
-from app.services.community_membership import memberships_for_user, remove_membership
 from app.config import get_settings
 from app.firebase import get_firestore_client, transactional
+from app.services.community_membership import memberships_for_user, remove_membership
 
 ACCOUNTS = "accountDeletions"
 GRACE_PERIOD = timedelta(days=30)

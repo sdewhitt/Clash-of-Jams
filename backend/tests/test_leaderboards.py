@@ -195,3 +195,68 @@ def test_caller_outside_the_top_100_gets_rank_and_percentile(client, fake_db, me
 
 def test_elo_requires_a_known_instrument(client, fake_db, me) -> None:
     assert client.get("/api/v1/leaderboards/elo", params={"instrument": "kazoo"}).status_code == 422
+
+
+# --- Community ELO board (GET /leaderboards/communities/{id}/elo) ---
+
+
+def add_member(db: FakeFirestore, uid: str, community: str = "jazz") -> None:
+    db.put(f"communities/{community}/members/{uid}", {"uid": uid, "role": "member"})
+
+
+def community_board(client: TestClient, instrument: str = "piano", **params) -> dict:
+    params = {"instrument": instrument, **params}
+    return client.get("/api/v1/leaderboards/communities/jazz/elo", params=params).json()
+
+
+def test_community_board_ranks_only_its_members(client, fake_db, me) -> None:
+    for uid, elo in [(me, 1500), ("b", 2000), ("c", 2000), ("outsider", 3000)]:
+        add_user(fake_db, uid)
+        add_elo(fake_db, uid, elo)
+        if uid != "outsider":
+            add_member(fake_db, uid)
+
+    body = community_board(client)
+
+    assert ranks(body) == [("b", 1), ("c", 1), (me, 3)]
+    assert body["entries"][0]["displayName"] == "Player b"
+    assert body["myEntry"]["ranking"] == 3
+    assert body["totalPlayers"] == 3
+    assert body["percentile"] == 1.0
+
+
+def test_community_board_applies_the_global_eligibility_rules(client, fake_db, me) -> None:
+    add_user(fake_db, me, public=False)  # a private caller still sees themselves
+    add_user(fake_db, "banned", banned=True)
+    add_user(fake_db, "restricted", restricted=True)
+    add_user(fake_db, "private", public=False)
+    add_user(fake_db, "unrated")
+    for uid in (me, "banned", "restricted", "private", "unrated", "deleted"):
+        add_member(fake_db, uid)
+        if uid != "unrated":
+            add_elo(fake_db, uid, 1000)
+
+    body = community_board(client)
+
+    assert ranks(body) == [(me, 1)]
+
+
+def test_community_board_respects_the_limit(client, fake_db, me) -> None:
+    for i in range(5):
+        add_user(fake_db, f"p{i}")
+        add_elo(fake_db, f"p{i}", 1000 + i)
+        add_member(fake_db, f"p{i}")
+
+    body = community_board(client, limit=2)
+
+    assert [uid for uid, _ in ranks(body)] == ["p4", "p3"]
+    assert body["totalPlayers"] == 5
+    assert body["myEntry"] is None
+    assert body["percentile"] is None
+
+
+def test_an_empty_community_has_an_empty_board(client, fake_db, me) -> None:
+    assert community_board(client) == {
+        "entries": [], "myEntry": None, "totalPlayers": 0, "percentile": None,
+        "earliestPlayedAt": None, "latestPlayedAt": None,
+    }

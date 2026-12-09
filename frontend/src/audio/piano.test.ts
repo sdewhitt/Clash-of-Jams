@@ -31,7 +31,7 @@ function transcribeAsPiano(rec: TestRecording) {
 describe('piano profile', () => {
   it('is used when piano is selected', () => {
     expect(getInstrumentProfile('piano')).toBe(PIANO_PROFILE)
-    expect(getInstrumentProfile('guitar')).toBe(DEFAULT_PROFILE)
+    expect(getInstrumentProfile('woodwind')).toBe(DEFAULT_PROFILE)
   })
 
   it('covers all 88 keys', () => {
@@ -61,11 +61,15 @@ describe('piano profile', () => {
 })
 
 describe('piano audio recordings', () => {
-  it.each(PIANO_RECORDINGS.map((r) => [r.id, r] as const))('%s scores at least 95', (_, rec) => {
-    const { withinSemitone, score } = transcribeAsPiano(rec)
-    expect(withinSemitone / rec.notes.length).toBeGreaterThanOrEqual(0.95)
-    expect(score?.finalScore).toBeGreaterThanOrEqual(95_000)
-  }, 10_000)
+  it.each(PIANO_RECORDINGS.map((r) => [r.id, r] as const))(
+    '%s scores at least 95',
+    (_, rec) => {
+      const { withinSemitone, score } = transcribeAsPiano(rec)
+      expect(withinSemitone / rec.notes.length).toBeGreaterThanOrEqual(0.95)
+      expect(score?.finalScore).toBeGreaterThanOrEqual(95_000)
+    },
+    10_000,
+  )
 
   it('identifies at least 95% of 1000 notes across the low, middle and high registers', () => {
     let total = 0

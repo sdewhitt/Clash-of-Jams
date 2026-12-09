@@ -25,6 +25,7 @@ from app.firebase import get_firestore_client
 from app.routers import (
     account,
     admin,
+    communities,
     health,
     history,
     imports,
@@ -32,7 +33,6 @@ from app.routers import (
     matchmaking,
     multiplayer,
     playlists,
-    communities,
     ratings,
     reports,
     runs,
