@@ -119,7 +119,24 @@ describe('AuthProvider', () => {
     act(() => announce({ uid: 'ada-uid' } as User))
 
     expect(signOut).toHaveBeenCalledTimes(1)
-    expect(screen.getByText('signed in as ada-uid (undefined)')).toBeInTheDocument()
+    expect(screen.queryByText(/signed in as/)).not.toBeInTheDocument()
+  })
+
+  it('shows why a banned player was signed out, even after the session ends', () => {
+    storedProfile = { displayName: 'Ada', role: 'user', isBanned: true }
+    render(
+      <AuthProvider>
+        <SessionProbe />
+      </AuthProvider>,
+    )
+
+    act(() => announce({ uid: 'ada-uid' } as User))
+    act(() => announce(null))
+
+    expect(screen.getByRole('heading', { name: 'This account has been banned' })).toBeInTheDocument()
+    expect(screen.getByText(/not played live/)).toBeInTheDocument()
+    expect(screen.getByText('You can close this tab now.')).toBeInTheDocument()
+    expect(screen.queryByText('signed out')).not.toBeInTheDocument()
   })
 
   it('leaves a restricted player signed in', () => {
