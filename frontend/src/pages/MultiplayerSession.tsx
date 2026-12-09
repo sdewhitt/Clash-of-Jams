@@ -126,7 +126,7 @@ export function MultiplayerSession() {
                 <button className={button} onClick={retry}>
                   Reconnect
                 </button>
-                <button className={button} onClick={() => navigate('/home')}>
+                <button className={`${button} bg-accent-base-start`} onClick={() => navigate('/home')}>
                   Return Home
                 </button>
               </div>
@@ -136,7 +136,7 @@ export function MultiplayerSession() {
         {!snapshot ? (
           <section className="text-center">
             <p role="status">Connecting to your match…</p>
-            <button className={button + ' mt-6'} onClick={() => navigate('/home')}>
+            <button className={`${button} bg-accent-base-start mt-6`} onClick={() => navigate('/home')}>
               Return Home
             </button>
           </section>
@@ -266,7 +266,7 @@ export function MultiplayerSession() {
             </section>
             {['lobby', 'in_progress'].includes(snapshot.state) && (
               <details
-                className="rounded-xl border-2 border-accent-start p-5"
+                className="rounded-xl border-2 border-accent-start bg-accent-base-start p-5"
                 open={snapshot.state === 'lobby' ? true : undefined}
               >
                 <summary className="cursor-pointer font-bold">Match settings</summary>
@@ -302,7 +302,7 @@ export function MultiplayerSession() {
             {['lobby', 'in_progress'].includes(snapshot.state) && (
               <section
                 aria-label="Preset messages"
-                className="rounded-xl border-2 border-accent-start p-5"
+                className="rounded-xl border-2 border-accent-start bg-accent-base-start p-5"
               >
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                   {PRESET_MESSAGES.map((item) => (
@@ -356,7 +356,7 @@ export function MultiplayerSession() {
                     : 'The session could not continue.'}{' '}
                   Elo was not changed.
                 </p>
-                <button className={button} onClick={() => navigate('/home')}>
+                <button className={`${button} bg-accent-base-start`} onClick={() => navigate('/home')}>
                   Return Home
                 </button>
               </section>
