@@ -93,6 +93,14 @@ describe('guessFromScores', () => {
     expect(Object.values(probabilities).reduce((s, p) => s + p, 0)).toBeCloseTo(1)
   })
 
+  it('lists the five strongest labels it heard, strongest first', () => {
+    const { heard } = guessFromScores([
+      frame({ Piano: 0.05, Speech: 0.3, Guitar: 0.02, Drum: 0.01, Harp: 0.005, Flute: 0.001 }),
+    ])
+    expect(heard.map((h) => h.label)).toEqual(['Music', 'Speech', 'Piano', 'Guitar', 'Drum'])
+    expect(heard[1].score).toBe(0.3)
+  })
+
   it('never lists a label under two classes', () => {
     const all = Object.values(LABEL_GROUPS).flat()
     expect(new Set(all).size).toBe(all.length)

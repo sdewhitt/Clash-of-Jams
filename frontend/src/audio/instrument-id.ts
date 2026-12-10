@@ -43,6 +43,8 @@ export interface InstrumentGuess {
   probabilities: Record<ModelClass, number>
   /** One or two sentences for the player. */
   reason: string
+  /** YAMNet's five strongest labels over the clip, any label, for diagnostics. */
+  heard: { label: string; score: number }[]
 }
 
 /** YAMNet (AudioSet) labels for each class. Unlisted labels, like "Music", count for nothing. */
@@ -154,6 +156,11 @@ export function guessFromScores(frames: FrameScores[]): InstrumentGuess {
     number
   >
 
+  const heard = [...mean]
+    .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))
+    .slice(0, 5)
+    .map(([label, score]) => ({ label, score: Math.round(score * 1000) / 1000 }))
+
   const [top, runnerUp] = [...best].sort(
     (a, b) => b.score - a.score || MODEL_CLASSES.indexOf(a.cls) - MODEL_CLASSES.indexOf(b.cls),
   )
@@ -166,6 +173,7 @@ export function guessFromScores(frames: FrameScores[]): InstrumentGuess {
       instrument: null,
       confidence: 0,
       probabilities,
+      heard,
       reason:
         'Not sure: I didn’t hear a musical instrument. Play a few notes close to the microphone.',
     }
@@ -176,6 +184,7 @@ export function guessFromScores(frames: FrameScores[]): InstrumentGuess {
       instrument: null,
       confidence,
       probabilities,
+      heard,
       reason:
         `Not sure: this sounds most like ${LABELS.other} (I heard “${top.label}”). ` +
         `Pick your instrument below.`,
@@ -187,6 +196,7 @@ export function guessFromScores(frames: FrameScores[]): InstrumentGuess {
       instrument: null,
       confidence,
       probabilities,
+      heard,
       reason:
         `Not sure: closest were ${LABELS[top.cls]} (${percent(confidence)}) and ` +
         `${LABELS[runnerUp.cls]} (${percent(share(runnerUp.score))}). Pick your instrument below.`,
@@ -197,6 +207,7 @@ export function guessFromScores(frames: FrameScores[]): InstrumentGuess {
     instrument: top.cls,
     confidence,
     probabilities,
+    heard,
     reason:
       `Sounds like ${LABELS[top.cls]} (${percent(confidence)} sure): I heard “${top.label}”. ` +
       `Next closest: ${LABELS[runnerUp.cls]} (${percent(share(runnerUp.score))}).`,

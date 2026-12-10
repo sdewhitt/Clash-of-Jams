@@ -13,12 +13,60 @@ import { findDevice, type AudioInputChoice } from '@/audio/devices'
 import { listAudioInputs, openAudioInput, type AudioInput } from '@/audio/input'
 import type { DetectableInstrument } from '@/audio/instrument-id'
 import { describeInputError } from '@/audio/useLiveAudioInput'
+import { encodeWav } from '@/audio/wav'
 import { LevelMeter } from '@/components/LevelMeter'
+import { downloadBytes } from '@/lib/download'
 
 /** Give up if the player hasn't made a sound this long after pressing the button. */
 const WAIT_FOR_SOUND_MS = 10000
 
+/** A short, readable reason for the player, so a failure can be reported precisely. */
+function errorText(error: unknown): string {
+  const text = error instanceof Error ? error.message : String(error)
+  return text.length > 120 ? `${text.slice(0, 117)}…` : text
+}
+
 type Phase = 'idle' | 'waiting' | 'recording' | 'thinking'
+
+/**
+ * Development builds only: after each detection, show what the browser did to the microphone
+ * signal and what YAMNet heard, and offer the clip as a WAV, so browser differences (Safari's
+ * voice processing, say) can be diagnosed. Never shown in production.
+ */
+const DIAGNOSTICS = import.meta.env.DEV
+
+interface Diagnostics {
+  text: string
+  clip: Float32Array
+  sampleRate: number
+}
+
+function describeCapture(settings: MediaTrackSettings, contextRate: number, clip: Float32Array) {
+  let peak = 0
+  let squares = 0
+  for (const s of clip) {
+    peak = Math.max(peak, Math.abs(s))
+    squares += s * s
+  }
+  const db = (v: number) => (v > 0 ? `${Math.round(20 * Math.log10(v))} dB` : 'silent')
+  const flag = (v: boolean | string | undefined) =>
+    v === undefined ? '?' : typeof v === 'string' ? v : v ? 'ON' : 'off'
+  return (
+    `echo cancellation ${flag(settings.echoCancellation)}, noise suppression ` +
+    `${flag(settings.noiseSuppression)}, auto gain ${flag(settings.autoGainControl)}, ` +
+    `mic ${settings.sampleRate ?? '?'} Hz, context ${contextRate} Hz, ` +
+    `peak ${db(peak)}, average ${db(Math.sqrt(squares / Math.max(1, clip.length)))}`
+  )
+}
+
+function browserName(): string {
+  const agent = navigator.userAgent
+  if (/Edg\//.test(agent)) return 'edge'
+  if (/Chrome\//.test(agent)) return 'chrome'
+  if (/Firefox\//.test(agent)) return 'firefox'
+  if (/Safari\//.test(agent)) return 'safari'
+  return 'browser'
+}
 
 interface InstrumentDetectorProps {
   inputChoice: AudioInputChoice
@@ -35,6 +83,7 @@ export function InstrumentDetector({
   const [phase, setPhase] = useState<Phase>('idle')
   const [message, setMessage] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
+  const [diagnostics, setDiagnostics] = useState<Diagnostics | null>(null)
   const input = useRef<AudioInput | null>(null)
   const context = useRef<AudioContext | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -88,6 +137,7 @@ export function InstrumentDetector({
   async function listen() {
     setMessage(null)
     setFailed(false)
+    setDiagnostics(null)
     setPhase('waiting')
     setListening(true)
     // Start downloading the detector now (first time only), while the player plays.
@@ -130,6 +180,7 @@ export function InstrumentDetector({
       return
     }
     const sampleRate = audioContext.sampleRate
+    const captureSettings = input.current.settings
     recorder = new ClipRecorder(sampleRate)
     timer.current = setTimeout(() => {
       if (!recorder || recorder.hasStarted) return
@@ -140,13 +191,33 @@ export function InstrumentDetector({
     if (!(await outcome) || !alive.current) return
     stopListening()
     setPhase('thinking')
+    let detectInstrument
     try {
-      const { detectInstrument } = await detector
-      const guess = await detectInstrument(recorder.clip(), sampleRate)
+      ;({ detectInstrument } = await detector)
+    } catch (error) {
+      // Usually a page left open across an app update: its old code asks for files that moved.
+      console.error('Instrument detection: could not load the detector', error)
+      finish('Couldn’t load instrument detection. Reload the page, then try again.', true)
+      return
+    }
+    try {
+      const clip = recorder.clip()
+      const guess = await detectInstrument(clip, sampleRate)
       if (guess.instrument && alive.current) onDetected(guess.instrument)
       finish(guess.reason, false)
-    } catch {
-      finish('Instrument detection failed to load. Check your connection, then try again.', true)
+      if (DIAGNOSTICS && alive.current) {
+        const heard = guess.heard.map((h) => `${h.label} ${h.score}`).join(', ')
+        const text = `${describeCapture(captureSettings, sampleRate, clip)}. Heard: ${heard}`
+        console.info('Instrument detection (dev):', text, { captureSettings, guess })
+        setDiagnostics({ text, clip, sampleRate })
+      }
+    } catch (error) {
+      console.error('Instrument detection: YAMNet failed to start or run', error)
+      finish(
+        `Instrument detection didn’t work in this browser (${errorText(error)}). ` +
+          'Pick your instrument below.',
+        true,
+      )
     }
   }
 
@@ -172,6 +243,24 @@ export function InstrumentDetector({
         <p role="status" className={failed ? 'text-red-400' : 'text-muted'}>
           {message}
         </p>
+      )}
+      {DIAGNOSTICS && diagnostics && (
+        <div className="flex flex-col gap-1 text-xs text-muted">
+          <p>Dev: {diagnostics.text}</p>
+          <button
+            type="button"
+            onClick={() =>
+              downloadBytes(
+                encodeWav(diagnostics.clip, diagnostics.sampleRate),
+                `instrument-clip-${browserName()}-${Date.now()}.wav`,
+                'audio/wav',
+              )
+            }
+            className="self-start underline"
+          >
+            Save the clip it heard (dev)
+          </button>
+        </div>
       )}
     </div>
   )

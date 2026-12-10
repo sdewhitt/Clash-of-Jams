@@ -327,6 +327,7 @@ describe('instrument detection (story #89)', () => {
       confidence: 0.87,
       probabilities: { piano: 0.1, guitar: 0.87, woodwind: 0.01, vocals: 0.01, other: 0.01 },
       reason: 'Sounds like guitar (87% sure): notes that fade after each attack.',
+      heard: [{ label: 'Guitar', score: 0.05 }],
     })
     renderPlayer([60])
     expect(screen.getByLabelText('Instrument')).toHaveValue('piano')
@@ -350,6 +351,9 @@ describe('instrument detection (story #89)', () => {
     expect(vi.mocked(openAudioInput).mock.calls[0][0]?.context).toBe(lastAudioContext())
     await waitFor(() => expect(lastAudioContext().close).toHaveBeenCalled())
     expect(screen.getByRole('button', { name: 'Start' })).toBeEnabled()
+    // Development builds show what the browser did to the mic and what YAMNet heard.
+    expect(screen.getByText(/^Dev: echo cancellation .* Heard: Guitar 0.05$/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save the clip it heard (dev)' })).toBeInTheDocument()
   })
 
   it('keeps the chosen instrument when not sure', async () => {
@@ -360,6 +364,7 @@ describe('instrument detection (story #89)', () => {
       confidence: 0.45,
       probabilities: { piano: 0.45, guitar: 0.4, woodwind: 0.05, vocals: 0.05, other: 0.05 },
       reason: 'Not sure: closest were piano (45%) and guitar (40%). Pick your instrument below.',
+      heard: [{ label: 'Music', score: 0.7 }],
     })
     renderPlayer([60], vi.fn(), { instrument: 'vocals', inputKind: 'microphone', midiDeviceId: '' })
 
@@ -369,6 +374,25 @@ describe('instrument detection (story #89)', () => {
 
     expect(await screen.findByText(/^Not sure: closest/)).toBeInTheDocument()
     expect(screen.getByLabelText('Instrument')).toHaveValue('vocals')
+  })
+
+  it('says why when detection fails, and keeps the chosen instrument', async () => {
+    const { play } = fakeMicrophone()
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(detectInstrument).mockRejectedValue(new Error('WebAssembly.Module failed'))
+    renderPlayer([60])
+
+    await userEvent.click(screen.getByRole('button', { name: 'Detect my instrument' }))
+    await screen.findByRole('button', { name: /Listening/ })
+    play(0.5, 32)
+
+    expect(
+      await screen.findByText(/didn’t work in this browser \(WebAssembly.Module failed\)/),
+    ).toBeInTheDocument()
+    expect(screen.getByLabelText('Instrument')).toHaveValue('piano')
+    expect(logged).toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Detect my instrument' })).toBeEnabled()
+    logged.mockRestore()
   })
 
   it('never checks MIDI input', async () => {
