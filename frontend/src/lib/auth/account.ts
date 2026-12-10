@@ -165,7 +165,7 @@ const MESSAGES: Record<string, string> = {
   'auth/user-not-found': 'Incorrect email or password.',
   'auth/wrong-password': 'Incorrect email or password.',
   'auth/user-disabled':
-    'This account has been banned for breaking the community rules. Contact an admin if you think this is a mistake.',
+    'This account has been banned for breaking the community rules, such as submitting a run that was not played live. Contact an admin if you think this is a mistake.',
   'auth/weak-password': 'Passwords must be at least 6 characters.',
   'auth/too-many-requests': 'Too many attempts. Try again in a few minutes.',
   'auth/network-request-failed': 'Could not reach Firebase. Check your connection.',

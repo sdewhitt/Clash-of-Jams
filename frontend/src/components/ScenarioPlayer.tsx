@@ -21,6 +21,7 @@ import { toPerformedNotes } from '@/audio/performance'
 import type { RunTake } from '@/audio/run-audio'
 import { describeInputError, useLiveAudioInput } from '@/audio/useLiveAudioInput'
 import { AudioInputPicker } from '@/components/AudioInputPicker'
+import { InstrumentDetector } from '@/components/InstrumentDetector'
 import { LevelMeter } from '@/components/LevelMeter'
 import { ScenarioPlayback } from '@/components/ScenarioPlayback'
 import { SheetMusic } from '@/components/SheetMusic'
@@ -28,7 +29,7 @@ import { SpeedControl } from '@/components/SpeedControl'
 import { msToBeat, pitchName } from '@/lib/chart/notes'
 import { scheduleClicks } from '@/lib/play/metronome'
 import { clampSpeed, DEFAULT_SPEED, describeTempo, playedBpm } from '@/lib/play/speed'
-import { buildTimeline } from '@/lib/play/timeline'
+import { buildTimeline, type TimedNote } from '@/lib/play/timeline'
 import {
   INSTRUMENTS,
   type DisplayMode,
@@ -47,7 +48,21 @@ const END_PADDING_MS = 1000
 /** Gap between pressing Start and the first count-in click. */
 const LEAD_IN_SECONDS = 0.3
 
-type InputKind = 'microphone' | 'midi'
+type InputKind = 'microphone' | 'midi' | 'autoplay'
+
+/**
+ * Dev-only input for presenting user story #88: plays every note exactly on the beat, which is
+ * what a fabricated run looks like, so the run goes through scoring, submission and the
+ * server's anti-cheat check like any other. Never offered in a production build.
+ */
+const AUTOPLAY_AVAILABLE = import.meta.env.DEV
+
+/** The auto-play input's progress through the chart. */
+interface AutoPlayer {
+  notes: TimedNote[]
+  next: number
+  played: PerformedNote[]
+}
 
 /** What the player picked before pressing Start; a replay starts from the same choices. */
 export interface PlayerSetup {
@@ -106,6 +121,7 @@ interface Session {
   /** The device the microphone was opened on; null is the browser default. */
   deviceId: string | null
   midi: MidiInputConnection | null
+  autoplay: AutoPlayer | null
   /** Everything the microphone heard, kept so the run's audio can be exported. */
   blocks: SampleBlock[]
   silenceClicks: () => void
@@ -164,6 +180,8 @@ export function ScenarioPlayer({
   const [speed, setSpeed] = useState(() => clampSpeed(initialSpeed))
   const [inputChoice, setInputChoice] = useState<AudioInputChoice>(audioInput)
   const [checkingLevel, setCheckingLevel] = useState(false)
+  /** Listening to detect the instrument (story #89); a run can't start meanwhile. */
+  const [detecting, setDetecting] = useState(false)
   const [midiAccess, setMidiAccess] = useState<MIDIAccess | null>(null)
   const [midiDevices, setMidiDevices] = useState<MIDIInput[]>([])
   const [midiDeviceId, setMidiDeviceId] = useState(initialSetup?.midiDeviceId ?? '')
@@ -330,7 +348,7 @@ export function ScenarioPlayer({
           },
           onEnded: abortForDisconnect,
         })
-      } else {
+      } else if (inputKind === 'midi') {
         if (!midiAccess || !midiDeviceId) throw new Error('Choose a MIDI controller first.')
         midi = openMidiInput({
           access: midiAccess,
@@ -371,6 +389,7 @@ export function ScenarioPlayer({
         microphone,
         deviceId,
         midi,
+        autoplay: inputKind === 'autoplay' ? { notes: timeline.notes, next: 0, played: [] } : null,
         blocks,
         silenceClicks,
         stopWatchingDevices,
@@ -391,12 +410,30 @@ export function ScenarioPlayer({
     const current = session.current
     if (!current) return
     const now = (current.context.currentTime - current.startTime) * 1000
+    if (current.autoplay) playDueNotes(current.autoplay, now)
     setElapsedMs(now)
     if (now >= endMs) {
       finish()
       return
     }
     current.animationFrame = requestAnimationFrame(tick)
+  }
+
+  /** Presses every note whose time has come, recorded at exactly its chart time. */
+  function playDueNotes(player: AutoPlayer, now: number) {
+    while (player.next < player.notes.length && player.notes[player.next].startMs <= now) {
+      const { note, startMs, endMs } = player.notes[player.next++]
+      const played = {
+        midiPitch: note.midiPitch,
+        startMs,
+        durationMs: endMs - startMs,
+        velocity: note.velocity,
+      }
+      player.played.push(played)
+      livePitch.current = note.midiPitch
+      setHeldPitch(note.midiPitch)
+      addLiveNote(played)
+    }
   }
 
   function finish() {
@@ -419,6 +456,10 @@ export function ScenarioPlayer({
     if (current.midi) {
       performed = current.midi.takeNotes()
       // Everything pressed is heard in the export, even notes the scoring range drops.
+      take = { kind: 'midi', notes: performed }
+    }
+    if (current.autoplay) {
+      performed = current.autoplay.played
       take = { kind: 'midi', notes: performed }
     }
     performed = keepNotesInRange(performed, profile)
@@ -592,9 +633,16 @@ export function ScenarioPlayer({
           >
             <option value="microphone">Microphone or audio interface</option>
             <option value="midi">MIDI controller</option>
+            {AUTOPLAY_AVAILABLE && <option value="autoplay">Auto-play (demo)</option>}
           </select>
         </label>
       </div>
+
+      {inputKind === 'autoplay' && (
+        <p className="text-sm text-muted">
+          Plays every note exactly on the beat, like a fabricated run. Development builds only.
+        </p>
+      )}
 
       {inputKind === 'microphone' && (
         <div className="flex flex-col gap-3 rounded-xl border-2 border-accent-start p-3">
@@ -603,6 +651,14 @@ export function ScenarioPlayer({
             onChange={chooseInput}
             labelClass={labelClass}
             controlClass={controlClass}
+          />
+          <InstrumentDetector
+            inputChoice={inputChoice}
+            onDetected={setInstrument}
+            onListeningChange={(listening) => {
+              if (listening) setCheckingLevel(false)
+              setDetecting(listening)
+            }}
           />
           {checkingLevel ? (
             <>
@@ -619,7 +675,8 @@ export function ScenarioPlayer({
             <button
               type="button"
               onClick={() => setCheckingLevel((on) => !on)}
-              className="font-semibold text-ink underline"
+              disabled={detecting}
+              className="font-semibold text-ink underline disabled:opacity-50"
             >
               {checkingLevel ? 'Stop level check' : 'Check input level'}
             </button>
@@ -690,7 +747,7 @@ export function ScenarioPlayer({
         <button
           type="button"
           onClick={start}
-          disabled={starting || (inputKind === 'midi' && !midiDeviceId)}
+          disabled={starting || detecting || (inputKind === 'midi' && !midiDeviceId)}
           className={primaryButton}
         >
           {starting ? 'Starting…' : 'Start'}

@@ -5,15 +5,18 @@ import copy
 import pytest
 from fastapi.testclient import TestClient
 
+from algs.anticheat import MIN_NOTES
+from algs.anticheat_fixtures import make_fake_run
 from app.config import get_settings
 from app.firebase import firestore
 from app.routers import runs
-from app.routers.runs import check_run
+from app.routers.runs import FABRICATED, FABRICATED_AND_BANNED, check_run
 
 
 class FakeSnapshot:
-    def __init__(self, data: dict | None) -> None:
+    def __init__(self, data: dict | None, reference: "FakeRef | None" = None) -> None:
         self._data = data
+        self.reference = reference
         self.exists = data is not None
 
     def to_dict(self) -> dict | None:
@@ -29,7 +32,7 @@ class FakeRef:
         return FakeCollection(self.store, f"{self.path}/{name}")
 
     def get(self) -> FakeSnapshot:
-        return FakeSnapshot(self.store.get(self.path))
+        return FakeSnapshot(self.store.get(self.path), self)
 
 
 class FakeCollection:
@@ -44,13 +47,18 @@ class FakeCollection:
 class FakeBatch:
     def __init__(self, store: dict) -> None:
         self.store = store
-        self.pending: list[tuple[str, dict]] = []
+        self.pending: list[tuple[str, dict, bool]] = []
 
     def update(self, ref: FakeRef, data: dict) -> None:
-        self.pending.append((ref.path, data))
+        self.pending.append((ref.path, data, False))
+
+    def set(self, ref: FakeRef, data: dict) -> None:
+        self.pending.append((ref.path, data, True))
 
     def commit(self) -> None:
-        for path, data in self.pending:
+        for path, data, replace in self.pending:
+            if replace:
+                self.store[path] = {}
             for key, value in data.items():
                 if isinstance(value, firestore.Increment):
                     value = self.store[path].get(key, 0) + value.value
@@ -66,6 +74,9 @@ class FakeDb:
 
     def batch(self) -> FakeBatch:
         return FakeBatch(self.store)
+
+    def get_all(self, refs: list[FakeRef]) -> list[FakeSnapshot]:
+        return [FakeSnapshot(self.store.get(ref.path), ref) for ref in refs]
 
 
 def make_version() -> dict:
@@ -217,3 +228,106 @@ def test_speeds_outside_0_3x_to_3x_are_rejected() -> None:
         run = make_run()
         run["speedMultiplier"] = speed
         assert check_run(run, make_version()) == "Speed multiplier is out of range"
+
+
+def test_validate_reads_scenario_and_version_in_one_round_trip(
+    client: TestClient, db: FakeDb, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Story #68: the run, then one batched read for its scenario and version."""
+    seed(db, make_run(get_settings().auth_dev_uid))
+    reads: list[str] = []
+    original_get, original_get_all = FakeRef.get, FakeDb.get_all
+    monkeypatch.setattr(FakeRef, "get", lambda ref: reads.append("get") or original_get(ref))
+    monkeypatch.setattr(
+        FakeDb, "get_all", lambda db, refs: reads.append("get_all") or original_get_all(db, refs)
+    )
+
+    response = client.post("/api/v1/runs/run1/validate")
+
+    assert response.json()["validation"] == "accepted"
+    assert reads == ["get", "get_all"]
+
+
+
+# --- User story #88: fabricated runs are rejected and their player is banned ---
+
+
+def long_version(note_count: int = 32) -> dict:
+    version = make_version()
+    version["chart"]["parts"][0]["notes"] = [
+        {"index": i, "midiPitch": 60 + i % 12, "startBeat": i} for i in range(note_count)
+    ]
+    return version
+
+
+@pytest.fixture
+def sign_in_changes(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, bool]]:
+    calls: list[tuple[str, bool]] = []
+    monkeypatch.setattr(
+        runs.moderation, "set_sign_in_disabled", lambda uid, off: calls.append((uid, off))
+    )
+    return calls
+
+
+def seed_fake(db: FakeDb, note_count: int = 32, role: str = "user") -> str:
+    uid = get_settings().auth_dev_uid
+    version = long_version(note_count)
+    db.store["runs/run1"] = make_fake_run(version, part_id="lead", uid=uid, noise_ms=2.0)
+    db.store["scenarios/s1"] = {"id": "s1", "playCount": 3}
+    db.store["scenarios/s1/versions/v1"] = version
+    db.store[f"users/{uid}"] = {"uid": uid, "username": "me", "role": role, "isBanned": False}
+    return uid
+
+
+def test_a_fabricated_run_passes_the_consistency_checks() -> None:
+    version = long_version()
+    assert check_run(make_fake_run(version, part_id="lead", uid="u1"), version) is None
+
+
+def test_a_fabricated_run_is_rejected_and_its_player_banned(
+    client: TestClient, db: FakeDb, sign_in_changes: list[tuple[str, bool]]
+) -> None:
+    uid = seed_fake(db)
+
+    response = client.post("/api/v1/runs/run1/validate")
+
+    assert response.json() == {
+        "runId": "run1",
+        "validation": "rejected",
+        "reason": FABRICATED_AND_BANNED,
+    }
+    assert db.store["runs/run1"]["validation"] == "rejected"
+    assert db.store["scenarios/s1"]["playCount"] == 3
+    assert db.store[f"users/{uid}"]["isBanned"] is True
+    assert sign_in_changes == [(uid, True)]
+    action = db.store["moderationActions/anticheat-run1"]
+    assert action["moderatorUid"] == "system"
+    assert action["action"] == "ban"
+    assert action["targetId"] == uid
+    assert action["notes"].startswith("Automatic: run run1 had ")
+
+
+def test_a_short_perfect_run_is_accepted(
+    client: TestClient, db: FakeDb, sign_in_changes: list[tuple[str, bool]]
+) -> None:
+    uid = seed_fake(db, note_count=MIN_NOTES - 1)
+
+    response = client.post("/api/v1/runs/run1/validate")
+
+    assert response.json()["validation"] == "accepted"
+    assert db.store[f"users/{uid}"]["isBanned"] is False
+    assert sign_in_changes == []
+
+
+def test_staff_fabricated_runs_are_rejected_without_a_ban(
+    client: TestClient, db: FakeDb, sign_in_changes: list[tuple[str, bool]]
+) -> None:
+    uid = seed_fake(db, role="admin")
+
+    response = client.post("/api/v1/runs/run1/validate")
+
+    assert response.json()["validation"] == "rejected"
+    assert response.json()["reason"] == FABRICATED
+    assert db.store[f"users/{uid}"]["isBanned"] is False
+    assert "moderationActions/anticheat-run1" not in db.store
+    assert sign_in_changes == []

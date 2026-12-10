@@ -13,7 +13,7 @@ import { fetchPlayHistory } from '@/lib/runs/history'
 import type { FeaturedProfileScore, ProfileAppearance, PublicProfile } from '@/lib/schema/types'
 
 const MAX_FEATURED_SCORES = 3
-const BUTTON_STYLE = 'cursor-pointer rounded-lg border-2 border-accent-start bg-linear-to-br from-accent-base-start via-accent-base-middle to-accent-base-end px-4 py-2 text-ink transition duration-200 hover:scale-105 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:scale-100'
+const BUTTON_STYLE = 'cursor-pointer rounded-lg border-2 border-accent-start bg-linear-to-br from-contrast-start via-contrast-middle to-contrast-end px-4 py-2 text-inverse-ink transition duration-200 hover:scale-105 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:scale-100'
 const PANEL_STYLE = 'm-4 rounded-lg border-2 border-accent-start bg-linear-to-br from-accent-base-start via-accent-base-middle to-accent-base-end p-6 text-ink'
 
 export function ProfileAppearanceEditor({ uid }: { uid: string }) {
@@ -94,13 +94,13 @@ export function ProfileAppearanceEditor({ uid }: { uid: string }) {
   if (!saved) return <p className={PANEL_STYLE} role="status">Loading profile appearance…</p>
 
   return (
-    <section className={`${PANEL_STYLE} space-y-4`}>
-      <h2 className="text-2xl font-bold">Appearance</h2>
+    <section className={`flex-1 ${PANEL_STYLE} space-y-4`}>
+      <h2 className="text-3xl font-bold border-b-2 border-contrast-start">Appearance</h2>
       <fieldset disabled={saveState === 'saving'} className="space-y-4">
         <label className="flex flex-wrap items-center gap-3">
-          Profile accent
+          <p className='text-xl font-bold'>Profile Accent:</p>
           <select
-            className="cursor-pointer rounded-lg border-2 border-accent-start bg-accent-base-middle px-3 py-2 text-ink"
+            className="cursor-pointer rounded-lg border-2 border-accent-start bg-accent-base-middle px-3 py-2 text-md text-ink"
             value={draft.accent}
             onChange={(event) => {
               setDraft({ ...draft, accent: event.target.value as ProfileAppearance['accent'] })
@@ -110,8 +110,8 @@ export function ProfileAppearanceEditor({ uid }: { uid: string }) {
             {Object.keys(PROFILE_ACCENTS).map((accent) => <option key={accent}>{accent}</option>)}
           </select>
         </label>
-        <fieldset className="space-y-2">
-          <legend className="font-bold">Featured scores</legend>
+        <fieldset className="space-y-2 rounded-lg outline-2 outline-contrast-start px-6 pb-4">
+          <legend className="pt-4 w-full font-bold border-b-2 border-contrast-middle text-xl">Featured Scores:</legend>
           <p className="text-sm">Choose up to three scores from published scenarios. Visitors can see them when your profile and play history are public.</p>
           {scores.map((score) => {
             const selected = draft.featuredScores.some(({ runId }) => runId === score.runId)
@@ -131,7 +131,7 @@ export function ProfileAppearanceEditor({ uid }: { uid: string }) {
           {!historyLoading && historyOpened && !historyError && !cursor && scores.length === 0 &&
             <p>No eligible scores yet.</p>}
           {(!historyOpened || cursor || historyError) && (
-            <button type="button" disabled={historyLoading} className="cursor-pointer underline" onClick={() => {
+            <button type="button" disabled={historyLoading} className="cursor-pointer rounded-lg border-2 border-accent-start bg-linear-to-br from-contrast-start via-contrast-middle to-contrast-end px-4 py-2 text-inverse-ink hover:scale-105 active:scale-95" onClick={() => {
               setHistoryOpened(true)
               void loadScores()
             }}>

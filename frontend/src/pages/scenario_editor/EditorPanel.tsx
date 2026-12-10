@@ -20,6 +20,8 @@ import type { ReactNode } from 'react'
 
 import { PianoRoll } from '@/components/PianoRoll'
 import { SheetMusic } from '@/components/SheetMusic'
+import { DEFAULT_GRID_BEATS, cleanUpChart, suggestBpm } from '@/lib/chart/cleanup'
+import type { CleanupOptions } from '@/lib/chart/cleanup'
 import { addNotes } from '@/lib/chart/edits'
 import type { NoteInput } from '@/lib/chart/edits'
 import { chartDurationMs } from '@/lib/chart/notes'
@@ -56,6 +58,7 @@ import {
   writeRecoverableDraft,
 } from '@/pages/scenario_editor/draftRecovery'
 import type { RecoverableDraft } from '@/pages/scenario_editor/draftRecovery'
+import { CleanupPanel } from '@/pages/scenario_editor/CleanupPanel'
 import { GraphicsPanel } from '@/pages/scenario_editor/GraphicsPanel'
 import { MidiRecordPanel } from '@/pages/scenario_editor/MidiRecordPanel'
 import { PlayTest } from '@/pages/scenario_editor/PlayTest'
@@ -192,6 +195,8 @@ export function EditorPanel({ scenarioId, onSaved, onStartNew }: EditorPanelProp
   const [pendingMidi, setPendingMidi] = useState<{ file: MidiFile; fileName: string } | null>(null)
   // A MIDI take in progress, drawn over the chart until it is committed.
   const [take, setTake] = useState<{ notes: NoteInput[]; replace: boolean } | null>(null)
+  // Story #90: a clean-up being previewed; the roll shows its result until kept or reverted.
+  const [cleanup, setCleanup] = useState<CleanupOptions | null>(null)
   const [sheetImporting, setSheetImporting] = useState(false)
   // Notes a sheet music import was unsure of, by pitch and onset (see lib/import/sheetImage).
   const [flagged, setFlagged] = useState<ReadonlySet<string>>(() => new Set())
@@ -220,6 +225,7 @@ export function EditorPanel({ scenarioId, onSaved, onStartNew }: EditorPanelProp
       setRecoverable(null)
       setPlayTesting(false)
       setPendingMidi(null)
+      setCleanup(null)
       setFlagged(new Set())
       setSource(null)
       setStatus(scenarioId ? { kind: 'loading' } : { kind: 'idle' })
@@ -359,6 +365,7 @@ export function EditorPanel({ scenarioId, onSaved, onStartNew }: EditorPanelProp
 
   function applyImport(imported: MusicXmlImport | MidiImport, fileName: string) {
     setDraft(withImportedScore(draft, imported))
+    setCleanup(null)
     setFlagged(new Set())
     setStatus({
       kind: 'imported',
@@ -439,10 +446,22 @@ export function EditorPanel({ scenarioId, onSaved, onStartNew }: EditorPanelProp
 
   const tempo = openingTempo(draft.chart)
   const partId = draft.chart.parts[0]?.partId ?? DEFAULT_PART_ID
-  // A MIDI take in progress is drawn over the chart until it is committed.
-  const shownChart = take
-    ? addNotes(draft.chart, partId, take.notes, { replace: take.replace })
-    : draft.chart
+  // All in the browser and synchronous: cleaning up even 1000 notes takes milliseconds.
+  const cleanupResult = useMemo(
+    () => (cleanup ? cleanUpChart(draft.chart, partId, cleanup) : null),
+    [cleanup, draft.chart, partId],
+  )
+  const cleaning = cleanup !== null
+  const suggestedBpm = useMemo(
+    () => (cleaning ? suggestBpm(draft.chart, partId) : null),
+    [cleaning, draft.chart, partId],
+  )
+  // A clean-up preview, or a MIDI take in progress, is drawn until it is kept or committed.
+  const shownChart = cleanupResult
+    ? cleanupResult.chart
+    : take
+      ? addNotes(draft.chart, partId, take.notes, { replace: take.replace })
+      : draft.chart
   const notes = noteCount(draft.chart)
   const flaggedHere = flaggedIndices(
     draft.chart.parts.find((part) => part.partId === partId)?.notes ?? [],
@@ -781,6 +800,22 @@ export function EditorPanel({ scenarioId, onSaved, onStartNew }: EditorPanelProp
               </button>
               <button
                 type="button"
+                onClick={() => {
+                  setCleanup({ bpm: tempo.bpm, gridBeats: DEFAULT_GRID_BEATS })
+                  setDrawer(null)
+                }}
+                disabled={notes === 0 || take !== null || cleaning}
+                title={
+                  notes === 0
+                    ? 'Import or record some notes to clean up.'
+                    : 'Move the notes of a messy recording onto the beat.'
+                }
+                className={TOOL_CLASS}
+              >
+                Clean Up Timing
+              </button>
+              <button
+                type="button"
                 onClick={handleExport}
                 disabled={notes === 0}
                 title={notes === 0 ? 'Add some notes to export this scenario.' : undefined}
@@ -860,6 +895,22 @@ export function EditorPanel({ scenarioId, onSaved, onStartNew }: EditorPanelProp
         </p>
       )}
 
+      {cleanup && cleanupResult && (
+        <CleanupPanel
+          original={draft.chart}
+          partId={partId}
+          options={cleanup}
+          result={cleanupResult}
+          suggestedBpm={suggestedBpm}
+          onOptionsChange={setCleanup}
+          onKeep={() => {
+            edit({ ...draft, chart: cleanupResult.chart })
+            setCleanup(null)
+          }}
+          onRevert={() => setCleanup(null)}
+        />
+      )}
+
       <div className={source ? 'grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]' : ''}>
         <div className="min-w-0">
           {view === 'sheet' ? (
@@ -867,7 +918,7 @@ export function EditorPanel({ scenarioId, onSaved, onStartNew }: EditorPanelProp
               chart={shownChart}
               partId={partId}
               instrument={draft.instrument}
-              readOnly={take !== null}
+              readOnly={take !== null || cleaning}
               flagged={flaggedHere}
               onChange={(chart) => edit({ ...draft, chart })}
             />
@@ -875,7 +926,8 @@ export function EditorPanel({ scenarioId, onSaved, onStartNew }: EditorPanelProp
             <PianoRoll
               chart={shownChart}
               partId={partId}
-              readOnly={take !== null}
+              readOnly={take !== null || cleaning}
+              ghostNotes={cleanupResult?.before}
               flagged={flaggedHere}
               onChange={(chart) => edit({ ...draft, chart })}
             />

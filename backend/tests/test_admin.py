@@ -435,6 +435,34 @@ class TestModerationOverview:
 
         assert [h["id"] for h in history] == ["a2", "a1"]
 
+    def test_an_automatic_ban_can_be_reviewed_and_lifted(
+        self, client: TestClient, fake_db: FakeFirestore, sign_in_changes: list
+    ) -> None:
+        """Story #88's appeal path: the anti-cheat ban shows up here and unbans as usual."""
+        fake_db.put(f"users/{BOB}", {"uid": BOB, "username": "bob", "isBanned": True})
+        fake_db.put(
+            "moderationActions/anticheat-run1",
+            {
+                "id": "anticheat-run1",
+                "moderatorUid": "system",
+                "reportId": None,
+                "targetType": "user",
+                "targetId": BOB,
+                "action": "ban",
+                "notes": "Automatic: run run1 had 0.80 ms timing spread over 32 notes.",
+                "createdAt": START,
+            },
+        )
+
+        overview = client.get(f"{API}/moderation").json()
+        assert overview["banned"] == [{"uid": BOB, "name": "bob"}]
+        assert overview["history"][0]["moderatorName"] == "system"
+        assert overview["history"][0]["notes"].startswith("Automatic:")
+
+        assert moderate(client, BOB, "unban").status_code == 200
+        assert fake_db.data(f"users/{BOB}")["isBanned"] is False
+        assert sign_in_changes == [(BOB, False)]
+
 
 class TestSignIn:
     """set_sign_in_disabled, with the Firebase Auth calls recorded instead of made."""

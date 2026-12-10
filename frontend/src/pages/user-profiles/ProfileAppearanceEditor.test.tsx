@@ -46,7 +46,7 @@ it('saves eligible scores and excludes them from a visitor preview when history 
   const user = userEvent.setup()
   render(<ProfileAppearanceEditor uid="player" />)
 
-  await user.selectOptions(await screen.findByLabelText('Profile accent'), 'Blue')
+  await user.selectOptions(await screen.findByRole('combobox', { name: 'Profile Accent:' }), 'Blue')
   await user.click(screen.getByRole('button', { name: 'Load play history' }))
   const score = await screen.findByRole('checkbox', { name: /Public scenario/ })
   expect(screen.queryByRole('checkbox', { name: /private scenario/i })).toBeNull()

@@ -207,7 +207,7 @@ export function MatchResults({ snapshot, selfUid, onHome, buttonClass }: MatchRe
         </ul>
       </section>
 
-      <button className={buttonClass} onClick={onHome}>
+      <button className={`${buttonClass} bg-accent-base-start`} onClick={onHome}>
         Return Home
       </button>
     </section>

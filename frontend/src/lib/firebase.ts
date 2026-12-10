@@ -7,7 +7,10 @@
  */
 import { getApp, getApps, initializeApp } from 'firebase/app'
 import { connectAuthEmulator, getAuth } from 'firebase/auth'
-import { connectFirestoreEmulator, getFirestore } from 'firebase/firestore'
+import { connectFirestoreEmulator, getFirestore, initializeFirestore } from 'firebase/firestore'
+import type { Firestore } from 'firebase/firestore'
+
+import { isWebKitOnly } from '@/lib/browser'
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -39,7 +42,20 @@ if (missing.length > 0) {
 
 // getApps() guards against a second init under Vite's hot module replacement.
 export const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig)
-export const db = getFirestore(app)
+// Safari's streaming connection to Firestore stalls for up to a minute (see isWebKitOnly),
+// so WebKit uses long polling instead.
+function startFirestore(): Firestore {
+  try {
+    return initializeFirestore(app, {
+      experimentalForceLongPolling: isWebKitOnly(navigator.userAgent),
+    })
+  } catch {
+    // A hot reload re-runs this module on an app whose Firestore has already started.
+    return getFirestore(app)
+  }
+}
+
+export const db = startFirestore()
 export const auth = getAuth(app)
 
 // Opt-in local integration tests and demos use the real SDK against emulators.

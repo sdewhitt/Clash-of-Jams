@@ -6,15 +6,21 @@ allow with validation == 'pending'. This router is what moves a run on from ther
 the run against the scenario version it claims to be on, then marks it 'accepted' or
 'rejected'. Leaderboards only read accepted runs.
 
-These are consistency checks, not anti-cheat. The audio never leaves the browser, so the
-server can confirm a run is coherent and points at a real chart, not that it was played.
+The audio never leaves the browser, so the server can confirm a run is coherent and points
+at a real chart, not that it was played. On top of that, a consistent run whose timing is too
+precise for a person (algs.anticheat, user story #88) is rejected and its player is banned
+automatically; the ban shows in the admin dashboard's history, where an admin can lift it.
 """
+
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, HTTPException, status
 
+from algs.anticheat import TimingCheck, check_timing
 from app.dependencies import CurrentUserDep
 from app.firebase import firestore, get_firestore_client
-from app.schemas import RunValidation, RunValidationResult
+from app.schemas import ADMIN_ROLES, ModerationKind, RunValidation, RunValidationResult
+from app.services import moderation
 
 router = APIRouter(prefix="/runs", tags=["runs"])
 
@@ -29,6 +35,11 @@ MAX_SCORE = 100_000
 
 # Mirrors DEFAULT_SCORING_RULES in frontend/src/lib/schema/collections.ts.
 DEFAULT_WEIGHTS = {"pitchWeight": 0.4, "rhythmWeight": 0.4, "completenessWeight": 0.2}
+
+FABRICATED = "Timing too precise for a live performance."
+FABRICATED_AND_BANNED = (
+    FABRICATED + " Your account has been banned. Contact an admin if you think this is a mistake."
+)
 
 
 def check_run(run: dict, version: dict | None) -> str | None:
@@ -115,20 +126,64 @@ def validate_run(run_id: str, user: CurrentUserDep) -> RunValidationResult:
     # Ids come from the client; an empty one or one with a slash is not a document path.
     if _is_document_id(scenario_id) and _is_document_id(version_id):
         scenario_ref = db.collection("scenarios").document(scenario_id)
-        if scenario_ref.get().exists:
-            version_snapshot = scenario_ref.collection("versions").document(version_id).get()
-            version = version_snapshot.to_dict() if version_snapshot.exists else None
+        version_ref = scenario_ref.collection("versions").document(version_id)
+        # One batched read for both, not two round trips (story #68).
+        snapshots = {snap.reference.path: snap for snap in db.get_all([scenario_ref, version_ref])}
+        if snapshots[scenario_ref.path].exists and snapshots[version_ref.path].exists:
+            version = snapshots[version_ref.path].to_dict()
 
     reason = check_run(run, version)
+    timing = None
+    if reason is None:
+        timing = check_timing(run["breakdown"]["noteResults"])
+        if timing.flagged:
+            reason = FABRICATED
     validation = RunValidation.REJECTED if reason else RunValidation.ACCEPTED
 
     batch = db.batch()
     batch.update(run_ref, {"validation": validation.value})
     if validation is RunValidation.ACCEPTED:
         batch.update(scenario_ref, {"playCount": firestore.Increment(1)})
+    banned = timing is not None and timing.flagged and _queue_ban(
+        db, batch, user.uid, run_id, timing
+    )
     batch.commit()
+    # After the commit, so the isBanned flag an admin unbans from always exists.
+    if banned:
+        moderation.set_sign_in_disabled(user.uid, True)
+        reason = FABRICATED_AND_BANNED
 
     return RunValidationResult(run_id=run_id, validation=validation, reason=reason)
+
+
+def _queue_ban(db, batch, uid: str, run_id: str, timing: TimingCheck) -> bool:
+    """Add an automatic ban to the batch. False for staff, as in the admin API, or no profile."""
+    user_ref = db.collection("users").document(uid)
+    snapshot = user_ref.get()
+    profile = snapshot.to_dict() if snapshot.exists else None
+    if profile is None or profile.get("isBanned") or profile.get("role") in ADMIN_ROLES:
+        return False
+
+    now = datetime.now(UTC)
+    action_id = f"anticheat-{run_id}"
+    batch.update(user_ref, {"isBanned": True, "updatedAt": now})
+    batch.set(
+        db.collection("moderationActions").document(action_id),
+        {
+            "id": action_id,
+            "moderatorUid": moderation.SYSTEM_MODERATOR,
+            "reportId": None,
+            "targetType": "user",
+            "targetId": uid,
+            "action": ModerationKind.BAN.value,
+            "notes": (
+                f"Automatic: run {run_id} had {timing.jitter_ms:.2f} ms timing spread over "
+                f"{timing.matched_notes} notes."
+            ),
+            "createdAt": now,
+        },
+    )
+    return True
 
 
 def _is_document_id(value: object) -> bool:

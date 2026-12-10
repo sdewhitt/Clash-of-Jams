@@ -25,6 +25,7 @@ from app.firebase import get_firestore_client
 from app.routers import (
     account,
     admin,
+    communities,
     health,
     history,
     imports,
@@ -32,7 +33,6 @@ from app.routers import (
     matchmaking,
     multiplayer,
     playlists,
-    communities,
     ratings,
     reports,
     runs,
@@ -46,6 +46,7 @@ from app.services.matchmaking_store import FirestoreMatchmakingStore
 from app.services.multiplayer import SessionService
 from app.services.multiplayer_store import FirestoreSessionStore
 from app.services.multiplayer_transport import SessionHub
+from app.timing import TimingMiddleware
 from app.validation import validation_error_handler
 
 
@@ -161,6 +162,8 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+    # Added last so it is outermost and times the whole request (story #68).
+    app.add_middleware(TimingMiddleware)
 
     app.include_router(health.router)
     app.include_router(account.router, prefix=settings.api_prefix)

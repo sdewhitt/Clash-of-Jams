@@ -28,6 +28,9 @@ from app.schemas import (
 router = APIRouter(prefix="/history", tags=["history"])
 db = get_firestore_client()
 
+PUBLIC_ACTIVITY_LIMIT = 10
+
+
 @router.get("/public/{uid}")
 def get_public_activity(uid: str):
     profile = db.collection("publicProfile").document(uid).get()
@@ -35,35 +38,34 @@ def get_public_activity(uid: str):
     if not profile.exists or profile.to_dict().get("publicHistory") is not True:
         raise HTTPException(status_code=404, detail="Public activity is unavailable")
 
-    scenarios = db.collection("scenarios")
-    matches = db.collection("matches")
+    runs = db.collection("runs").where(filter=FieldFilter("userUid", "==", uid))
+    solo_runs = [
+        (snapshot.id, run)
+        for snapshot in runs.stream()
+        if not (run := snapshot.to_dict()).get("matchId")
+        and run.get("validation") == RunValidation.ACCEPTED
+    ]
+
+    completed_matches = (
+        db.collection("matches")
+        .where(filter=FieldFilter("participantUids", "array_contains", uid))
+        .where(filter=FieldFilter("state", "==", "complete"))
+        .order_by("endedAt", direction=firestore.Query.DESCENDING)
+    )
+    matches = list(completed_matches.stream())
+
+    # Every scenario title in one batched read, not one round trip per run or match (story #68).
+    scenario_ids = {run["scenarioId"] for _, run in solo_runs}
+    scenario_ids |= {match.to_dict()["scenarioId"] for match in matches}
+    titles = _public_titles(scenario_ids)
 
     entries = []
-    public_titles: dict[str, str | None] = {}
-
-    def public_title(scenario_id: str) -> str | None:
-        if scenario_id not in public_titles:
-            snapshot = scenarios.document(scenario_id).get()
-            scenario = snapshot.to_dict() or {}
-            public_titles[scenario_id] = (
-                scenario.get("title")
-                if scenario.get("visibility") == Visibility.PUBLIC
-                else None
-            )
-        return public_titles[scenario_id]
-
-    runs = db.collection("runs").where(filter=FieldFilter("userUid", "==", uid))
-    for snapshot in runs.stream():
-        run = snapshot.to_dict()
-        if run.get("matchId") or run.get("validation") != RunValidation.ACCEPTED:
-            continue
-
-        title = public_title(run["scenarioId"])
+    for run_id, run in solo_runs:
+        title = titles.get(run["scenarioId"])
         if title is None:
             continue
-
         entries.append({
-            "id": f"run:{snapshot.id}",
+            "id": f"run:{run_id}",
             "kind": "solo",
             "scenarioTitle": title,
             "instrument": run["instrument"],
@@ -71,47 +73,60 @@ def get_public_activity(uid: str):
             "score": run["finalScore"],
         })
 
-    completed_matches = (
-        matches.where(filter=FieldFilter("participantUids", "array_contains", uid))
-        .where(filter=FieldFilter("state", "==", "complete"))
-        .order_by("endedAt", direction=firestore.Query.DESCENDING)
-    )
-
-    match_count = 0
-    for snapshot in completed_matches.stream():
-        match = snapshot.to_dict()
-        title = public_title(match["scenarioId"])
-        instrument = match.get("matchmaking", {}).get("instrument")
-        if title is None or not instrument:
-            continue
-
-        participant = (
-            snapshot.reference.collection("participants").document(uid).get().to_dict()
-        )
-        if participant is None:
-            continue
-
-        outcome = participant.get("outcome")
-        score = participant.get("finalScore")
-        if outcome is None or score is None:
-            continue
-
-        entries.append({
-            "id": f"match:{snapshot.id}",
-            "kind": "multiplayer",
-            "scenarioTitle": title,
-            "instrument": instrument,
-            "playedAt": match["endedAt"],
-            "score": score,
-            "outcome": outcome,
-        })
-
-        match_count += 1
-        if match_count == 10:
-            break
+    candidates = [
+        match for match in matches
+        if titles.get(match.to_dict()["scenarioId"]) is not None
+        and match.to_dict().get("matchmaking", {}).get("instrument")
+    ]
+    entries.extend(_public_match_entries(candidates, uid, titles))
 
     entries.sort(key=lambda entry: (entry["playedAt"], entry["id"]), reverse=True)
-    return {"entries": entries[:10]}
+    return {"entries": entries[:PUBLIC_ACTIVITY_LIMIT]}
+
+
+def _public_titles(scenario_ids: set[str]) -> dict[str, str]:
+    """Titles of the public scenarios among scenario_ids."""
+    refs = [db.collection("scenarios").document(sid) for sid in scenario_ids if "/" not in sid]
+    titles = {}
+    for snapshot in db.get_all(refs) if refs else []:
+        scenario = snapshot.to_dict() or {}
+        if scenario.get("visibility") == Visibility.PUBLIC:
+            titles[snapshot.id] = scenario.get("title")
+    return titles
+
+
+def _public_match_entries(matches: list, uid: str, titles: dict[str, str]) -> list[dict]:
+    """Up to PUBLIC_ACTIVITY_LIMIT finished matches, newest first.
+
+    The caller's participant documents are read a page at a time in one batch each, rather
+    than one round trip per match; the first page nearly always fills the list.
+    """
+    entries = []
+    for page_start in range(0, len(matches), PUBLIC_ACTIVITY_LIMIT):
+        page = matches[page_start:page_start + PUBLIC_ACTIVITY_LIMIT]
+        refs = [match.reference.collection("participants").document(uid) for match in page]
+        participants = {snap.reference.path: snap.to_dict() for snap in db.get_all(refs)}
+        for match, ref in zip(page, refs, strict=True):
+            participant = participants.get(ref.path)
+            if participant is None:
+                continue
+            outcome = participant.get("outcome")
+            score = participant.get("finalScore")
+            if outcome is None or score is None:
+                continue
+            data = match.to_dict()
+            entries.append({
+                "id": f"match:{match.id}",
+                "kind": "multiplayer",
+                "scenarioTitle": titles[data["scenarioId"]],
+                "instrument": data["matchmaking"]["instrument"],
+                "playedAt": data["endedAt"],
+                "score": score,
+                "outcome": outcome,
+            })
+            if len(entries) == PUBLIC_ACTIVITY_LIMIT:
+                return entries
+    return entries
 
 @router.get("", response_model=PlayHistoryResponse)
 def get_play_history(
@@ -162,19 +177,28 @@ def get_recent_matches(
 
     matches = matches.order_by("endedAt", direction=firestore.Query.DESCENDING).limit(limit)
 
-    entries = []
+    # Both players' participant documents for every match in one batched read, rather than
+    # a query per match (story #68).
+    pairs = []
     for match in matches.stream():
         data = match.to_dict()
-        participants = {
-            participant.id: participant.to_dict()
-            for participant in match.reference.collection("participants").stream()
-        }
-        own = participants.get(user.uid)
         opponent_uid = next(
             (uid for uid in data["participantUids"] if uid != user.uid),
             None,
         )
-        opponent = participants.get(opponent_uid) if opponent_uid else None
+        if opponent_uid is None:
+            continue
+        participants = match.reference.collection("participants")
+        pairs.append((match, participants.document(user.uid), participants.document(opponent_uid)))
+
+    refs = [ref for _, own_ref, opponent_ref in pairs for ref in (own_ref, opponent_ref)]
+    snapshots = {snap.reference.path: snap.to_dict() for snap in db.get_all(refs)} if refs else {}
+
+    entries = []
+    for match, own_ref, opponent_ref in pairs:
+        data = match.to_dict()
+        own = snapshots.get(own_ref.path)
+        opponent = snapshots.get(opponent_ref.path)
         if own is None or opponent is None:
             continue
 
